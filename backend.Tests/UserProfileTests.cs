@@ -305,4 +305,16 @@ public class UserProfileTests
         using var check = db.NewContext();
         Assert.True(BCrypt.Net.BCrypt.Verify("original password", check.Users.Single().Password));
     }
+
+    [Theory]
+    [InlineData("b", false)]
+    [InlineData("eight ch", true)]
+    public void A_new_password_needs_at_least_eight_characters(string password, bool valid)
+    {
+        var request = new ChangePasswordRequest { CurrentPassword = "anything", NewPassword = password };
+        var results = new List<System.ComponentModel.DataAnnotations.ValidationResult>();
+
+        Assert.Equal(valid, System.ComponentModel.DataAnnotations.Validator.TryValidateObject(
+            request, new System.ComponentModel.DataAnnotations.ValidationContext(request), results, validateAllProperties: true));
+    }
 }

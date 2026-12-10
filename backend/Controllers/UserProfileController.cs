@@ -216,6 +216,6 @@ public class ChangePasswordRequest
     // bytes, so anything longer is a password whose tail does not actually
     // protect the account.
     [NotBlank(ErrorMessage = "New password is required.")]
-    [StringLength(72, ErrorMessage = "Password cannot be longer than 72 characters.")]
+    [StringLength(72, MinimumLength = 8, ErrorMessage = "Password must be 8 to 72 characters.")]
     public string NewPassword { get; set; } = string.Empty;
 }

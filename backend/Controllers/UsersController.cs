@@ -146,6 +146,7 @@ public class UserRequest
     // and ignores the rest, so anything longer is a password whose tail does not
     // actually protect the account.
     [StringLength(72, ErrorMessage = "Password cannot be longer than 72 characters.")]
+    [RegularExpression(@"^(\s*|[\s\S]{8,})$", ErrorMessage = "Password must be at least 8 characters.")] // blank = keep current
     public string Password { get; set; } = string.Empty;
 
     // The whitelist. Any other string produces an account that logs in and then

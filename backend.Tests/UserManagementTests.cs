@@ -240,4 +240,18 @@ public class UserManagementTests
         using var check = db.NewContext();
         Assert.Empty(check.Users);
     }
+
+    [Theory]
+    [InlineData("", true)]
+    [InlineData("     ", true)]
+    [InlineData("short", false)]
+    [InlineData("long enough", true)]
+    public void A_password_is_blank_or_at_least_eight_characters(string password, bool valid)
+    {
+        var request = new UserRequest { Username = "alice", Password = password, Role = UserRoles.Employee };
+        var results = new List<System.ComponentModel.DataAnnotations.ValidationResult>();
+
+        Assert.Equal(valid, System.ComponentModel.DataAnnotations.Validator.TryValidateObject(
+            request, new System.ComponentModel.DataAnnotations.ValidationContext(request), results, validateAllProperties: true));
+    }
 }
