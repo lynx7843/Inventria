@@ -20,9 +20,11 @@ public class UserProfileController : ControllerBase
     private readonly InventriaDbContext _context;
     private readonly IWebHostEnvironment _environment;
     private readonly IConfiguration _configuration;
+    private readonly LoginThrottle _throttle;
 
-    public UserProfileController(InventriaDbContext context, IWebHostEnvironment environment, IConfiguration configuration)
+    public UserProfileController(InventriaDbContext context, IWebHostEnvironment environment, IConfiguration configuration, LoginThrottle throttle)
     {
+        _throttle = throttle;
         _configuration = configuration;
         _context = context;
         _environment = environment;
@@ -171,9 +173,9 @@ public class UserProfileController : ControllerBase
         // - set a new password with no proof they knew the old one, turning a
         // stolen cookie into a permanent takeover instead of a session that
         // expires.
-        if (!BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.Password))
+        if (_throttle.PasswordProblem(user, request.CurrentPassword) is { } problem)
         {
-            return BadRequest(new { Message = "Current password is incorrect." });
+            return BadRequest(new { Message = problem });
         }
 
         user.Password = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);

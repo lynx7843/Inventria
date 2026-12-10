@@ -43,7 +43,7 @@ public class ReportsController : ControllerBase
     private static int ClampDays(int days) => Math.Clamp(days, MinLookbackDays, MaxLookbackDays);
 
     [HttpGet("stock-on-hand")]
-    public IActionResult GetStockOnHand(
+    public async Task<IActionResult> GetStockOnHand(
         [FromQuery] string? category,
         [FromQuery] string? zone,
         [FromQuery] int page = 1,
@@ -91,13 +91,13 @@ public class ReportsController : ControllerBase
         // whatever order the balance table happens to store rows.
         query = query.OrderBy(b => b.Name).ThenBy(b => b.Zone).ThenBy(b => b.Aisle).ThenBy(b => b.Shelf);
 
-        var totalCount = query.Count();
-        var totalUnits = query.Sum(b => (int?)b.Quantity) ?? 0;
+        var totalCount = await query.CountAsync();
+        var totalUnits = await query.SumAsync(b => (int?)b.Quantity) ?? 0;
 
-        var rows = query
+        var rows = await query
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .ToList();
+            .ToListAsync();
 
         return Ok(new
         {
@@ -111,7 +111,7 @@ public class ReportsController : ControllerBase
     }
 
     [HttpGet("movements")]
-    public IActionResult GetMovements(
+    public async Task<IActionResult> GetMovements(
         [FromQuery] DateOnly? from,
         [FromQuery] DateOnly? to,
         [FromQuery] string? type,
@@ -159,9 +159,9 @@ public class ReportsController : ControllerBase
         // it is almost always "what just happened", not "what happened first".
         query = query.OrderByDescending(m => m.Timestamp).ThenByDescending(m => m.Id);
 
-        var totalCount = query.Count();
+        var totalCount = await query.CountAsync();
 
-        var rows = query
+        var rows = await query
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(m => new
@@ -185,7 +185,7 @@ public class ReportsController : ControllerBase
                 m.Timestamp,
                 m.PerformedBy
             })
-            .ToList();
+            .ToListAsync();
 
         return Ok(new
         {
@@ -198,7 +198,7 @@ public class ReportsController : ControllerBase
     }
 
     [HttpGet("dead-stock")]
-    public IActionResult GetDeadStock(
+    public async Task<IActionResult> GetDeadStock(
         [FromQuery] int days = 90,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = DefaultPageSize)
@@ -248,12 +248,12 @@ public class ReportsController : ControllerBase
         // sitting the longest, which is the point of the report.
         query = query.OrderBy(i => i.LastMovementAt ?? DateTime.MinValue).ThenBy(i => i.Name);
 
-        var totalCount = query.Count();
+        var totalCount = await query.CountAsync();
 
-        var rows = query
+        var rows = await query
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .ToList();
+            .ToListAsync();
 
         return Ok(new
         {
@@ -272,7 +272,7 @@ public class ReportsController : ControllerBase
     // lives in LowStock, shared with the dashboards' tile, so the count on the
     // tile and the number of rows here are the same query.
     [HttpGet("reorder")]
-    public IActionResult GetReorder(
+    public async Task<IActionResult> GetReorder(
         [FromQuery] string? category,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = DefaultPageSize)
@@ -290,24 +290,24 @@ public class ReportsController : ControllerBase
             query = query.Where(line => line.Category.ToLower() == trimmed.ToLower());
         }
 
-        var totalCount = query.Count();
+        var totalCount = await query.CountAsync();
 
         // Summed over everything the filters match rather than the page on
         // screen, because the question a buyer asks of this report - how much am
         // I about to order - is not a question about page one.
-        var totalUnitsToOrder = query.Sum(line => (int?)line.SuggestedOrderQuantity) ?? 0;
+        var totalUnitsToOrder = await query.SumAsync(line => (int?)line.SuggestedOrderQuantity) ?? 0;
 
         // Lines the report can put a quantity against. The two numbers differ
         // only for an item sitting exactly on its reorder point with no reorder
         // quantity recorded: it is genuinely low, and the data genuinely does not
         // say how much to buy, so it is listed and left out of the order rather
         // than given an invented figure.
-        var orderableCount = query.Count(line => line.SuggestedOrderQuantity > 0);
+        var orderableCount = await query.CountAsync(line => line.SuggestedOrderQuantity > 0);
 
-        var rows = query
+        var rows = await query
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .ToList();
+            .ToListAsync();
 
         return Ok(new
         {
@@ -322,7 +322,7 @@ public class ReportsController : ControllerBase
     }
 
     [HttpGet("velocity")]
-    public IActionResult GetVelocity(
+    public async Task<IActionResult> GetVelocity(
         [FromQuery] int days = 30,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = DefaultPageSize)
@@ -368,9 +368,9 @@ public class ReportsController : ControllerBase
             .OrderByDescending(i => i.UnitsIn + i.UnitsOut)
             .ThenBy(i => i.Name);
 
-        var totalCount = query.Count();
+        var totalCount = await query.CountAsync();
 
-        var rows = query
+        var rows = await query
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .Select(i => new
@@ -383,7 +383,7 @@ public class ReportsController : ControllerBase
                 i.UnitsOut,
                 NetChange = i.UnitsIn - i.UnitsOut
             })
-            .ToList();
+            .ToListAsync();
 
         return Ok(new
         {

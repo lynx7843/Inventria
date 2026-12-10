@@ -1,5 +1,5 @@
 import { apiFetch, apiErrorMessage } from '$lib/api';
-import { endExpiredSession } from '$lib/auth';
+import { endExpiredSession, getUsername } from '$lib/auth';
 
 /**
  * A stock movement (receive/pick/relocate) that could not reach the API - a
@@ -20,6 +20,8 @@ export type QueuedMovement = {
 	queuedAt: string;
 	status: 'pending' | 'conflict';
 	conflictMessage?: string;
+	/** Who queued it: replayed only under the same sign-in, so the audit trail names the right person. */
+	username: string | null;
 };
 
 const STORAGE_KEY = 'inventria.offlineQueue';
@@ -45,25 +47,39 @@ function persist() {
 
 let queue = $state<QueuedMovement[]>(load());
 
+// Items queued before usernames were recorded belong to whoever signs in next, as they always did.
+const mine = () => queue.filter((item) => (item.username ?? getUsername()) === getUsername());
+
 export function queuedMovements(): QueuedMovement[] {
-	return queue;
+	return mine();
 }
 
 export function pendingCount(): number {
-	return queue.filter((item) => item.status === 'pending').length;
+	return mine().filter((item) => item.status === 'pending').length;
 }
 
 export function conflictCount(): number {
-	return queue.filter((item) => item.status === 'conflict').length;
+	return mine().filter((item) => item.status === 'conflict').length;
+}
+
+// The id doubles as an idempotency key: a request whose response was lost may already be applied.
+function post(item: { id: string; endpoint: string; body: Record<string, unknown> }) {
+	return apiFetch(item.endpoint, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json', 'Idempotency-Key': item.id },
+		body: JSON.stringify(item.body)
+	});
 }
 
 function enqueue(
+	id: string,
 	endpoint: string,
 	body: Record<string, unknown>,
 	description: string
 ): QueuedMovement {
 	const item: QueuedMovement = {
-		id: crypto.randomUUID(),
+		id,
+		username: getUsername(),
 		endpoint,
 		body,
 		description,
@@ -113,12 +129,9 @@ export async function submitMovementOrQueue(
 	| { outcome: 'expired' }
 	| { outcome: 'rejected'; message: string }
 > {
+	const id = crypto.randomUUID();
 	try {
-		const response = await apiFetch(endpoint, {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(body)
-		});
+		const response = await post({ id, endpoint, body });
 
 		if (response.status === 401) {
 			endExpiredSession();
@@ -135,7 +148,7 @@ export async function submitMovementOrQueue(
 		return { outcome: 'submitted', data: await response.json() };
 	} catch (err) {
 		if (err instanceof TypeError) {
-			enqueue(endpoint, body, description);
+			enqueue(id, endpoint, body, description);
 			return { outcome: 'queued' };
 		}
 		throw err;
@@ -164,16 +177,12 @@ export async function replayQueue(): Promise<void> {
 	replaying = true;
 
 	try {
-		for (const item of [...queue]) {
+		for (const item of mine()) {
 			if (item.status !== 'pending') continue;
 
 			let response: Response;
 			try {
-				response = await apiFetch(item.endpoint, {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify(item.body)
-				});
+				response = await post(item);
 			} catch (err) {
 				if (err instanceof TypeError) return; // still offline - try again next time
 				throw err;

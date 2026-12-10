@@ -37,13 +37,13 @@ public class ReorderTests
     /// <summary>The single row a one-item report answered with.</summary>
     private static JsonElement OnlyRow(IActionResult result) => Assert.Single(RowsIn(result));
 
-    private static IActionResult Reorder(TestDatabase db, string? category = null, int page = 1, int pageSize = 25) =>
+    private static Task<IActionResult> Reorder(TestDatabase db, string? category = null, int page = 1, int pageSize = 25) =>
         ReportsFor(db).GetReorder(category, page, pageSize);
 
     // --- WHAT COUNTS AS LOW ------------------------------------------------
 
     [Fact]
-    public void An_item_with_no_reorder_point_never_counts_as_low()
+    public async Task An_item_with_no_reorder_point_never_counts_as_low()
     {
         using var db = new TestDatabase();
         var item = db.AddItem("SKU-1", "Wrench");
@@ -52,21 +52,21 @@ public class ReorderTests
         // Zero on the shelf and zero as a reorder point: nobody has said this
         // item needs a level, so an empty shelf is not an alert. This is what
         // keeps every item that predates the column silent.
-        Assert.Equal(0, ApiResult.Number(Reorder(db), "TotalCount"));
+        Assert.Equal(0, ApiResult.Number(await Reorder(db), "TotalCount"));
     }
 
     [Fact]
-    public void An_item_below_its_reorder_point_is_listed()
+    public async Task An_item_below_its_reorder_point_is_listed()
     {
         using var db = new TestDatabase();
         var item = db.AddItem("SKU-1", "Wrench", reorderPoint: 10);
         db.AddBalance(item, db.AddBin(), 3);
 
-        Assert.Equal(["Wrench"], NamesIn(Reorder(db)));
+        Assert.Equal(["Wrench"], NamesIn(await Reorder(db)));
     }
 
     [Fact]
-    public void An_item_sitting_exactly_on_its_reorder_point_is_listed()
+    public async Task An_item_sitting_exactly_on_its_reorder_point_is_listed()
     {
         using var db = new TestDatabase();
         var item = db.AddItem("SKU-1", "Wrench", reorderPoint: 10);
@@ -75,35 +75,35 @@ public class ReorderTests
         // The reorder point is the level that triggers an order, so reaching it
         // is the trigger. Waiting for stock to fall past it would place every
         // order one unit late.
-        Assert.Equal(["Wrench"], NamesIn(Reorder(db)));
+        Assert.Equal(["Wrench"], NamesIn(await Reorder(db)));
     }
 
     [Fact]
-    public void An_item_above_its_reorder_point_is_not_listed()
+    public async Task An_item_above_its_reorder_point_is_not_listed()
     {
         using var db = new TestDatabase();
         var item = db.AddItem("SKU-1", "Wrench", reorderPoint: 10);
         db.AddBalance(item, db.AddBin(), 11);
 
-        Assert.Equal(0, ApiResult.Number(Reorder(db), "TotalCount"));
+        Assert.Equal(0, ApiResult.Number(await Reorder(db), "TotalCount"));
     }
 
     [Fact]
-    public void An_item_with_a_reorder_point_and_no_stock_at_all_is_listed()
+    public async Task An_item_with_a_reorder_point_and_no_stock_at_all_is_listed()
     {
         using var db = new TestDatabase();
         // No balance row anywhere - not a row holding zero, no row. The sum has
         // to read that as nothing on the shelves rather than as nothing to say.
         db.AddItem("SKU-1", "Wrench", reorderPoint: 10);
 
-        var row = OnlyRow(Reorder(db));
+        var row = OnlyRow(await Reorder(db));
 
         Assert.Equal(0, Field(row, "QuantityOnHand"));
         Assert.Equal(10, Field(row, "Shortfall"));
     }
 
     [Fact]
-    public void Stock_is_counted_across_every_bin_the_item_sits_in()
+    public async Task Stock_is_counted_across_every_bin_the_item_sits_in()
     {
         using var db = new TestDatabase();
         var item = db.AddItem("SKU-1", "Wrench", reorderPoint: 10);
@@ -112,26 +112,26 @@ public class ReorderTests
 
         // 6 in one bin looks low on its own; 12 across the warehouse is not. A
         // reorder point is a question about the building, not about a shelf.
-        Assert.Equal(0, ApiResult.Number(Reorder(db), "TotalCount"));
+        Assert.Equal(0, ApiResult.Number(await Reorder(db), "TotalCount"));
     }
 
     // --- HOW MUCH TO ORDER --------------------------------------------------
 
     [Fact]
-    public void With_no_reorder_quantity_the_suggestion_tops_back_up_to_the_point()
+    public async Task With_no_reorder_quantity_the_suggestion_tops_back_up_to_the_point()
     {
         using var db = new TestDatabase();
         var item = db.AddItem("SKU-1", "Wrench", reorderPoint: 10);
         db.AddBalance(item, db.AddBin(), 4);
 
-        var row = OnlyRow(Reorder(db));
+        var row = OnlyRow(await Reorder(db));
 
         Assert.Equal(6, Field(row, "Shortfall"));
         Assert.Equal(6, Field(row, "SuggestedOrderQuantity"));
     }
 
     [Fact]
-    public void A_reorder_quantity_is_the_lot_size_the_suggestion_is_built_from()
+    public async Task A_reorder_quantity_is_the_lot_size_the_suggestion_is_built_from()
     {
         using var db = new TestDatabase();
         var item = db.AddItem("SKU-1", "Wrench", reorderPoint: 10, reorderQuantity: 50);
@@ -139,11 +139,11 @@ public class ReorderTests
 
         // Six units short, but the supplier ships in fifties - so one lot, not
         // six units.
-        Assert.Equal(50, Field(OnlyRow(Reorder(db)), "SuggestedOrderQuantity"));
+        Assert.Equal(50, Field(OnlyRow(await Reorder(db)), "SuggestedOrderQuantity"));
     }
 
     [Fact]
-    public void More_lots_are_suggested_when_one_would_not_clear_the_shortfall()
+    public async Task More_lots_are_suggested_when_one_would_not_clear_the_shortfall()
     {
         using var db = new TestDatabase();
         var item = db.AddItem("SKU-1", "Wrench", reorderPoint: 200, reorderQuantity: 50);
@@ -151,21 +151,21 @@ public class ReorderTests
 
         // 180 short in lots of 50 is four lots: three would arrive and leave the
         // item under its point on the day it landed.
-        Assert.Equal(200, Field(OnlyRow(Reorder(db)), "SuggestedOrderQuantity"));
+        Assert.Equal(200, Field(OnlyRow(await Reorder(db)), "SuggestedOrderQuantity"));
     }
 
     [Fact]
-    public void An_exact_multiple_is_not_rounded_up_to_a_spare_lot()
+    public async Task An_exact_multiple_is_not_rounded_up_to_a_spare_lot()
     {
         using var db = new TestDatabase();
         var item = db.AddItem("SKU-1", "Wrench", reorderPoint: 100, reorderQuantity: 25);
         db.AddBalance(item, db.AddBin(), 50);
 
-        Assert.Equal(50, Field(OnlyRow(Reorder(db)), "SuggestedOrderQuantity"));
+        Assert.Equal(50, Field(OnlyRow(await Reorder(db)), "SuggestedOrderQuantity"));
     }
 
     [Fact]
-    public void An_item_exactly_on_its_point_still_orders_a_whole_lot()
+    public async Task An_item_exactly_on_its_point_still_orders_a_whole_lot()
     {
         using var db = new TestDatabase();
         var item = db.AddItem("SKU-1", "Wrench", reorderPoint: 10, reorderQuantity: 50);
@@ -173,17 +173,17 @@ public class ReorderTests
 
         // Nothing is missing yet, but the trigger has fired, and the answer to
         // "how much" is a lot rather than the zero the arithmetic alone gives.
-        Assert.Equal(50, Field(OnlyRow(Reorder(db)), "SuggestedOrderQuantity"));
+        Assert.Equal(50, Field(OnlyRow(await Reorder(db)), "SuggestedOrderQuantity"));
     }
 
     [Fact]
-    public void An_item_on_its_point_with_no_lot_size_is_flagged_without_a_quantity()
+    public async Task An_item_on_its_point_with_no_lot_size_is_flagged_without_a_quantity()
     {
         using var db = new TestDatabase();
         var item = db.AddItem("SKU-1", "Wrench", reorderPoint: 10);
         db.AddBalance(item, db.AddBin(), 10);
 
-        var result = Reorder(db);
+        var result = await Reorder(db);
 
         // The one case where the data cannot answer "how much": stock is exactly
         // at the level that says buy more, and nobody has recorded how much a
@@ -198,7 +198,7 @@ public class ReorderTests
     // --- THE REPORT ---------------------------------------------------------
 
     [Fact]
-    public void The_most_urgent_item_is_the_one_with_least_of_what_it_needs()
+    public async Task The_most_urgent_item_is_the_one_with_least_of_what_it_needs()
     {
         using var db = new TestDatabase();
         var bin = db.AddBin();
@@ -214,11 +214,11 @@ public class ReorderTests
         var halfway = db.AddItem("SKU-3", "Hammer", reorderPoint: 20);
         db.AddBalance(halfway, db.AddBin(shelf: "S3"), 10);
 
-        Assert.Equal(["Wrench", "Hammer", "Pallet Wrap"], NamesIn(Reorder(db)));
+        Assert.Equal(["Wrench", "Hammer", "Pallet Wrap"], NamesIn(await Reorder(db)));
     }
 
     [Fact]
-    public void The_category_filter_is_an_exact_case_insensitive_match()
+    public async Task The_category_filter_is_an_exact_case_insensitive_match()
     {
         using var db = new TestDatabase();
         var tool = db.AddItem("SKU-1", "Wrench", "Tools", reorderPoint: 10);
@@ -226,11 +226,11 @@ public class ReorderTests
         db.AddBalance(tool, db.AddBin(shelf: "S1"), 1);
         db.AddBalance(cable, db.AddBin(shelf: "S2"), 1);
 
-        Assert.Equal(["Wrench"], NamesIn(Reorder(db, category: "tools")));
+        Assert.Equal(["Wrench"], NamesIn(await Reorder(db, category: "tools")));
     }
 
     [Fact]
-    public void The_units_to_order_are_totalled_across_every_page_not_just_this_one()
+    public async Task The_units_to_order_are_totalled_across_every_page_not_just_this_one()
     {
         using var db = new TestDatabase();
         for (var i = 1; i <= 4; i++)
@@ -239,7 +239,7 @@ public class ReorderTests
             db.AddBalance(item, db.AddBin(shelf: $"S{i}"), 0);
         }
 
-        var result = Reorder(db, pageSize: 2);
+        var result = await Reorder(db, pageSize: 2);
 
         // A buyer asking how much they are about to order is not asking about
         // page one.
@@ -250,11 +250,11 @@ public class ReorderTests
     }
 
     [Fact]
-    public void An_empty_warehouse_reports_zeros_rather_than_failing()
+    public async Task An_empty_warehouse_reports_zeros_rather_than_failing()
     {
         using var db = new TestDatabase();
 
-        var result = Reorder(db);
+        var result = await Reorder(db);
 
         Assert.Equal(0, ApiResult.Number(result, "TotalCount"));
         Assert.Equal(0, ApiResult.Number(result, "TotalUnitsToOrder"));
@@ -262,11 +262,11 @@ public class ReorderTests
     }
 
     [Fact]
-    public void The_page_size_ceiling_is_the_same_two_hundred_the_other_reports_use()
+    public async Task The_page_size_ceiling_is_the_same_two_hundred_the_other_reports_use()
     {
         using var db = new TestDatabase();
 
-        var result = Reorder(db, pageSize: 5000);
+        var result = await Reorder(db, pageSize: 5000);
 
         Assert.Equal(200, ApiResult.Number(result, "PageSize"));
     }
@@ -291,7 +291,7 @@ public class ReorderTests
 
         Assert.Equal(1, ApiResult.Number(employee, "LowStockCount"));
         Assert.Equal(1, ApiResult.Number(admin, "LowStockCount"));
-        Assert.Equal(1, ApiResult.Number(Reorder(db), "TotalCount"));
+        Assert.Equal(1, ApiResult.Number(await Reorder(db), "TotalCount"));
     }
 
     // --- THE MASTER LIST ----------------------------------------------------
@@ -432,7 +432,7 @@ public class ReorderTests
     }
 
     [Fact]
-    public void Turning_low_stock_alerts_off_withholds_the_warning()
+    public async Task Turning_low_stock_alerts_off_withholds_the_warning()
     {
         using var db = new TestDatabase();
         db.AddUser(notifyLowStock: false);
@@ -451,6 +451,6 @@ public class ReorderTests
         // through and the item is still low - the reorder report and the
         // dashboard tile are unaffected by one person's preference.
         Assert.Null(WarningIn(result));
-        Assert.Equal(1, ApiResult.Number(Reorder(db), "TotalCount"));
+        Assert.Equal(1, ApiResult.Number(await Reorder(db), "TotalCount"));
     }
 }

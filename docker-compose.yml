@@ -56,7 +56,7 @@ services:
     ports:
       # Published on the same port the README and frontend/.env.example
       # already assume (PUBLIC_API_BASE_URL=http://localhost:5240).
-      - "5240:8080"
+      - "127.0.0.1:5240:8080"
     healthcheck:
       # backend/Program.cs's GET /health - deliberately unauthenticated and
       # reports only up/down. `frontend`'s condition: service_healthy below
@@ -80,7 +80,7 @@ services:
       # watcher doesn't get change events from (common outside native Linux).
       CHOKIDAR_USEPOLLING: "true"
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
     volumes:
       # :Z relabels the bind mount for SELinux (Fedora/RHEL hosts under
       # Podman) - harmlessly ignored by Docker/non-SELinux hosts. Without it,

@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
@@ -28,13 +29,14 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseSerilog((context, configuration) => configuration
     .MinimumLevel.Information()
     .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
+    // Every SQL command at Information was most of the log volume and lock contention under load.
+    .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
     .Enrich.FromLogContext()
     .WriteTo.Console()
     .WriteTo.File(
         Path.Combine(context.HostingEnvironment.ContentRootPath, "logs", "inventria-.log"),
         rollingInterval: RollingInterval.Day,
-        retainedFileCountLimit: 14,
-        shared: true));
+        retainedFileCountLimit: 14));
 
 // 1. Add CORS policy
 // Origins come from configuration so a deployment can point at its real
@@ -365,6 +367,34 @@ app.UseRateLimiter();
 // 5. Enable Authentication & Authorization (Must be in this exact order)
 app.UseAuthentication();
 app.UseAuthorization();
+
+// A replayed offline movement whose first response was lost must not apply twice.
+// shortcut: keys live in memory for a day and are lost on restart; move to a DB column if that matters.
+var appliedRequests = app.Services.GetRequiredService<IMemoryCache>();
+app.Use(async (context, next) =>
+{
+    var key = context.Request.Headers["Idempotency-Key"].ToString();
+    var userId = context.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+    if (!HttpMethods.IsPost(context.Request.Method) || userId == null || key.Length is 0 or > 64)
+    {
+        await next();
+        return;
+    }
+
+    var cacheKey = $"idempotency:{userId}:{key}";
+    if (appliedRequests.TryGetValue(cacheKey, out _))
+    {
+        await context.Response.WriteAsJsonAsync(new { Message = "Already recorded." });
+        return;
+    }
+
+    await next();
+
+    if (context.Response.StatusCode is >= 200 and < 300)
+    {
+        appliedRequests.Set(cacheKey, true, TimeSpan.FromDays(1));
+    }
+});
 
 // Deliberately unauthenticated and outside MapControllers' conventions - a
 // health check a monitor can't reach without first getting a token isn't one

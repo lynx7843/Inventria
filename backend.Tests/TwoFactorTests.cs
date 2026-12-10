@@ -49,7 +49,7 @@ public class TwoFactorTests
     }
 
     private static TwoFactorController ControllerFor(TestDatabase db, User user, TotpSecretProtector? protector = null) =>
-        new(db.Context, protector ?? TotpSecretProtector.FromConfiguration(Configuration()))
+        new(db.Context, protector ?? TotpSecretProtector.FromConfiguration(Configuration()), new LoginThrottle(new MemoryCache(new MemoryCacheOptions())))
         {
             ControllerContext = ApiResult.SignedInAs(user.Username, id: user.Id)
         };
@@ -366,6 +366,34 @@ public class TwoFactorTests
         });
 
         Assert.IsType<UnauthorizedObjectResult>(retry);
+        AssertNotSignedIn(auth);
+    }
+
+    [Fact]
+    public void A_correct_password_does_not_reset_the_wrong_code_count()
+    {
+        using var db = new TestDatabase();
+        var user = AddAccount(db);
+        var (secret, _) = Enrol(db, user);
+
+        var pending = new PendingTwoFactorLogins(new MemoryCache(new MemoryCacheOptions()));
+        var throttle = new LoginThrottle(new MemoryCache(new MemoryCacheOptions()));
+        AuthController Auth() => AuthenticationTests.ControllerFor(db, throttle, pending, configuration: Configuration());
+
+        for (var i = 0; i < 10; i++)
+        {
+            var ticket = LoginAndExpectPrompt(Auth(), user.Username);
+            Auth().LoginTwoFactor(new TwoFactorLoginRequest { Ticket = ticket, Code = "000000" });
+        }
+
+        var auth = Auth();
+        var result = auth.LoginTwoFactor(new TwoFactorLoginRequest
+        {
+            Ticket = LoginAndExpectPrompt(Auth(), user.Username),
+            Code = new Totp(secret).ComputeTotp()
+        });
+
+        Assert.Equal(StatusCodes.Status429TooManyRequests, Assert.IsType<ObjectResult>(result).StatusCode);
         AssertNotSignedIn(auth);
     }
 

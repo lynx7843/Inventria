@@ -31,9 +31,11 @@ public class TwoFactorController : ControllerBase
 {
     private readonly InventriaDbContext _context;
     private readonly TotpSecretProtector _protector;
+    private readonly LoginThrottle _throttle;
 
-    public TwoFactorController(InventriaDbContext context, TotpSecretProtector protector)
+    public TwoFactorController(InventriaDbContext context, TotpSecretProtector protector, LoginThrottle throttle)
     {
+        _throttle = throttle;
         _context = context;
         _protector = protector;
     }
@@ -91,9 +93,9 @@ public class TwoFactorController : ControllerBase
         // The same check ChangePassword makes, for the same reason: whoever
         // holds the session cookie is not necessarily the account's owner, and
         // enrolling a phone is exactly how a stolen session becomes permanent.
-        if (!BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.Password))
+        if (_throttle.PasswordProblem(user, request.CurrentPassword) is { } problem)
         {
-            return BadRequest(new { Message = "Current password is incorrect." });
+            return BadRequest(new { Message = problem });
         }
 
         if (user.TotpEnabledAt != null)
@@ -168,9 +170,9 @@ public class TwoFactorController : ControllerBase
         var user = CurrentUser();
         if (user == null) return NotFound(new { Message = "User not found." });
 
-        if (!BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.Password))
+        if (_throttle.PasswordProblem(user, request.CurrentPassword) is { } problem)
         {
-            return BadRequest(new { Message = "Current password is incorrect." });
+            return BadRequest(new { Message = problem });
         }
 
         if (user.TotpEnabledAt == null)
@@ -199,9 +201,9 @@ public class TwoFactorController : ControllerBase
         var user = CurrentUser();
         if (user == null) return NotFound(new { Message = "User not found." });
 
-        if (!BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.Password))
+        if (_throttle.PasswordProblem(user, request.CurrentPassword) is { } problem)
         {
-            return BadRequest(new { Message = "Current password is incorrect." });
+            return BadRequest(new { Message = problem });
         }
 
         // Cleared rather than kept "in case it is turned back on". A secret

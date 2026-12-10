@@ -17,21 +17,21 @@ public class ReportsTests
     // --- STOCK ON HAND -----------------------------------------------------
 
     [Fact]
-    public void Stock_on_hand_lists_one_row_per_item_per_bin_with_a_running_total()
+    public async Task Stock_on_hand_lists_one_row_per_item_per_bin_with_a_running_total()
     {
         using var db = new TestDatabase();
         var wrench = db.AddItem("SKU-1", "Wrench");
         db.AddBalance(wrench, db.AddBin(shelf: "S1"), 12);
         db.AddBalance(wrench, db.AddBin(shelf: "S2"), 8);
 
-        var result = ControllerFor(db).GetStockOnHand(category: null, zone: null, page: 1, pageSize: 25);
+        var result = await ControllerFor(db).GetStockOnHand(category: null, zone: null, page: 1, pageSize: 25);
 
         Assert.Equal(2, ApiResult.Number(result, "TotalCount"));
         Assert.Equal(20, ApiResult.Number(result, "TotalUnits"));
     }
 
     [Fact]
-    public void Category_filter_is_an_exact_case_insensitive_match()
+    public async Task Category_filter_is_an_exact_case_insensitive_match()
     {
         using var db = new TestDatabase();
         var tool = db.AddItem("SKU-1", "Wrench", "Tools");
@@ -39,32 +39,32 @@ public class ReportsTests
         db.AddBalance(tool, db.AddBin(shelf: "S1"), 5);
         db.AddBalance(cable, db.AddBin(shelf: "S2"), 9);
 
-        var result = ControllerFor(db).GetStockOnHand(category: "tools", zone: null, page: 1, pageSize: 25);
+        var result = await ControllerFor(db).GetStockOnHand(category: "tools", zone: null, page: 1, pageSize: 25);
 
         Assert.Equal(1, ApiResult.Number(result, "TotalCount"));
         Assert.Equal(5, ApiResult.Number(result, "TotalUnits"));
     }
 
     [Fact]
-    public void Zone_filter_narrows_to_that_zones_balances()
+    public async Task Zone_filter_narrows_to_that_zones_balances()
     {
         using var db = new TestDatabase();
         var item = db.AddItem();
         db.AddBalance(item, db.AddBin(zone: "Cold Storage", shelf: "S1"), 30);
         db.AddBalance(item, db.AddBin(zone: "Dry Goods", shelf: "S2"), 40);
 
-        var result = ControllerFor(db).GetStockOnHand(category: null, zone: "Dry Goods", page: 1, pageSize: 25);
+        var result = await ControllerFor(db).GetStockOnHand(category: null, zone: "Dry Goods", page: 1, pageSize: 25);
 
         Assert.Equal(1, ApiResult.Number(result, "TotalCount"));
         Assert.Equal(40, ApiResult.Number(result, "TotalUnits"));
     }
 
     [Fact]
-    public void An_empty_warehouse_reports_zeros_rather_than_failing()
+    public async Task An_empty_warehouse_reports_zeros_rather_than_failing()
     {
         using var db = new TestDatabase();
 
-        var result = ControllerFor(db).GetStockOnHand(category: null, zone: null, page: 1, pageSize: 25);
+        var result = await ControllerFor(db).GetStockOnHand(category: null, zone: null, page: 1, pageSize: 25);
 
         Assert.Equal(0, ApiResult.Number(result, "TotalCount"));
         Assert.Equal(0, ApiResult.Number(result, "TotalUnits"));
@@ -73,7 +73,7 @@ public class ReportsTests
     // --- MOVEMENTS -----------------------------------------------------------
 
     [Fact]
-    public void Movements_are_returned_newest_first()
+    public async Task Movements_are_returned_newest_first()
     {
         using var db = new TestDatabase();
         var item = db.AddItem();
@@ -91,7 +91,7 @@ public class ReportsTests
         });
         db.Context.SaveChanges();
 
-        var result = ControllerFor(db).GetMovements(
+        var result = await ControllerFor(db).GetMovements(
             from: null, to: null, type: null, itemId: null, performedBy: null, page: 1, pageSize: 25);
         var rows = ApiResult.Property(ApiResult.Body(result), "Items").EnumerateArray().ToList();
 
@@ -100,7 +100,7 @@ public class ReportsTests
     }
 
     [Fact]
-    public void Type_filter_is_an_exact_case_insensitive_match()
+    public async Task Type_filter_is_an_exact_case_insensitive_match()
     {
         using var db = new TestDatabase();
         var item = db.AddItem();
@@ -110,14 +110,14 @@ public class ReportsTests
         inventory.ReceiveStock(new ReceiveStockRequest { ItemId = item.Id, WarehouseBinId = bin.Id, Quantity = 10 });
         inventory.PickStock(new PickStockRequest { ItemId = item.Id, WarehouseBinId = bin.Id, Quantity = 4 });
 
-        var result = ControllerFor(db).GetMovements(
+        var result = await ControllerFor(db).GetMovements(
             from: null, to: null, type: "pick", itemId: null, performedBy: null, page: 1, pageSize: 25);
 
         Assert.Equal(1, ApiResult.Number(result, "TotalCount"));
     }
 
     [Fact]
-    public void Date_range_excludes_movements_outside_it()
+    public async Task Date_range_excludes_movements_outside_it()
     {
         using var db = new TestDatabase();
         var item = db.AddItem();
@@ -130,7 +130,7 @@ public class ReportsTests
         });
         db.Context.SaveChanges();
 
-        var result = ControllerFor(db).GetMovements(
+        var result = await ControllerFor(db).GetMovements(
             from: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-10), to: null, type: null, itemId: null, performedBy: null,
             page: 1, pageSize: 25);
 
@@ -148,7 +148,7 @@ public class ReportsTests
     }
 
     [Fact]
-    public void A_range_ending_today_includes_todays_movements()
+    public async Task A_range_ending_today_includes_todays_movements()
     {
         using var db = new TestDatabase();
         var item = db.AddItem();
@@ -157,7 +157,7 @@ public class ReportsTests
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         AddMovement(db, item, bin, DateTime.UtcNow);
 
-        var result = ControllerFor(db).GetMovements(
+        var result = await ControllerFor(db).GetMovements(
             from: today, to: today, type: null, itemId: null, performedBy: null, page: 1, pageSize: 25);
 
         // `to` used to be compared with <= against the date itself, and a bare
@@ -167,7 +167,7 @@ public class ReportsTests
     }
 
     [Fact]
-    public void A_range_is_the_warehouses_days_not_utcs()
+    public async Task A_range_is_the_warehouses_days_not_utcs()
     {
         using var db = new TestDatabase();
         var item = db.AddItem();
@@ -185,7 +185,7 @@ public class ReportsTests
         AddMovement(db, item, bin, new DateTime(2026, 9, 25, 13, 0, 0, DateTimeKind.Utc));
 
         var twentySixth = new DateOnly(2026, 9, 26);
-        var result = ControllerFor(db, clock).GetMovements(
+        var result = await ControllerFor(db, clock).GetMovements(
             from: twentySixth, to: twentySixth, type: null, itemId: null, performedBy: null,
             page: 1, pageSize: 25);
 
@@ -195,7 +195,7 @@ public class ReportsTests
     }
 
     [Fact]
-    public void ItemId_and_performedBy_filters_narrow_the_results()
+    public async Task ItemId_and_performedBy_filters_narrow_the_results()
     {
         using var db = new TestDatabase();
         var wrench = db.AddItem("SKU-1", "Wrench");
@@ -214,23 +214,23 @@ public class ReportsTests
         });
         db.Context.SaveChanges();
 
-        var byItem = ControllerFor(db).GetMovements(
+        var byItem = await ControllerFor(db).GetMovements(
             from: null, to: null, type: null, itemId: wrench.Id, performedBy: null, page: 1, pageSize: 25);
         Assert.Equal(1, ApiResult.Number(byItem, "TotalCount"));
 
-        var byUser = ControllerFor(db).GetMovements(
+        var byUser = await ControllerFor(db).GetMovements(
             from: null, to: null, type: null, itemId: null, performedBy: "BOB", page: 1, pageSize: 25);
         Assert.Equal(1, ApiResult.Number(byUser, "TotalCount"));
     }
 
     [Fact]
-    public void Movements_name_an_item_that_has_since_been_deleted()
+    public async Task Movements_name_an_item_that_has_since_been_deleted()
     {
         using var db = new TestDatabase();
         var bin = db.AddBin();
         db.AddLegacyOrphanedMovement(missingItemId: 4242, binId: bin.Id, quantity: 5);
 
-        var result = ControllerFor(db).GetMovements(
+        var result = await ControllerFor(db).GetMovements(
             from: null, to: null, type: null, itemId: null, performedBy: null, page: 1, pageSize: 25);
         var row = ApiResult.Property(ApiResult.Body(result), "Items").EnumerateArray().Single();
 
@@ -238,7 +238,7 @@ public class ReportsTests
     }
 
     [Fact]
-    public void Archiving_an_item_does_not_remove_it_from_movement_history()
+    public async Task Archiving_an_item_does_not_remove_it_from_movement_history()
     {
         using var db = new TestDatabase();
         var item = db.AddItem();
@@ -260,7 +260,7 @@ public class ReportsTests
             archiving.SaveChanges();
         }
 
-        var result = ControllerFor(db).GetMovements(
+        var result = await ControllerFor(db).GetMovements(
             from: null, to: null, type: null, itemId: item.Id, performedBy: null, page: 1, pageSize: 25);
 
         Assert.Equal(2, ApiResult.Number(result, "TotalCount"));
@@ -269,7 +269,7 @@ public class ReportsTests
     // --- DEAD STOCK ----------------------------------------------------------
 
     [Fact]
-    public void Dead_stock_excludes_items_moved_recently()
+    public async Task Dead_stock_excludes_items_moved_recently()
     {
         using var db = new TestDatabase();
         var item = db.AddItem();
@@ -281,13 +281,13 @@ public class ReportsTests
         });
         db.Context.SaveChanges();
 
-        var result = ControllerFor(db).GetDeadStock(days: 90, page: 1, pageSize: 25);
+        var result = await ControllerFor(db).GetDeadStock(days: 90, page: 1, pageSize: 25);
 
         Assert.Equal(0, ApiResult.Number(result, "TotalCount"));
     }
 
     [Fact]
-    public void Dead_stock_includes_items_whose_last_movement_is_past_the_window()
+    public async Task Dead_stock_includes_items_whose_last_movement_is_past_the_window()
     {
         using var db = new TestDatabase();
         var item = db.AddItem("SKU-1", "Stale Widget");
@@ -299,14 +299,14 @@ public class ReportsTests
         });
         db.Context.SaveChanges();
 
-        var result = ControllerFor(db).GetDeadStock(days: 90, page: 1, pageSize: 25);
+        var result = await ControllerFor(db).GetDeadStock(days: 90, page: 1, pageSize: 25);
         var row = ApiResult.Property(ApiResult.Body(result), "Items").EnumerateArray().Single();
 
         Assert.Equal("Stale Widget", ApiResult.Property(row, "Name").GetString());
     }
 
     [Fact]
-    public void Dead_stock_includes_items_that_have_never_moved_at_all()
+    public async Task Dead_stock_includes_items_that_have_never_moved_at_all()
     {
         using var db = new TestDatabase();
         var item = db.AddItem();
@@ -314,19 +314,19 @@ public class ReportsTests
         // the same shortcut TestDatabase.AddBalance takes elsewhere in this suite.
         db.AddBalance(item, db.AddBin(), 10);
 
-        var result = ControllerFor(db).GetDeadStock(days: 90, page: 1, pageSize: 25);
+        var result = await ControllerFor(db).GetDeadStock(days: 90, page: 1, pageSize: 25);
 
         Assert.Equal(1, ApiResult.Number(result, "TotalCount"));
     }
 
     [Fact]
-    public void Dead_stock_excludes_items_with_nothing_on_the_shelf()
+    public async Task Dead_stock_excludes_items_with_nothing_on_the_shelf()
     {
         using var db = new TestDatabase();
         // No balance at all: zero units on hand is not money sitting anywhere.
         db.AddItem();
 
-        var result = ControllerFor(db).GetDeadStock(days: 90, page: 1, pageSize: 25);
+        var result = await ControllerFor(db).GetDeadStock(days: 90, page: 1, pageSize: 25);
 
         Assert.Equal(0, ApiResult.Number(result, "TotalCount"));
     }
@@ -334,7 +334,7 @@ public class ReportsTests
     // --- VELOCITY --------------------------------------------------------------
 
     [Fact]
-    public void Velocity_counts_receives_as_in_and_picks_as_out()
+    public async Task Velocity_counts_receives_as_in_and_picks_as_out()
     {
         using var db = new TestDatabase();
         var item = db.AddItem();
@@ -344,7 +344,7 @@ public class ReportsTests
         inventory.ReceiveStock(new ReceiveStockRequest { ItemId = item.Id, WarehouseBinId = bin.Id, Quantity = 50 });
         inventory.PickStock(new PickStockRequest { ItemId = item.Id, WarehouseBinId = bin.Id, Quantity = 20 });
 
-        var result = ControllerFor(db).GetVelocity(days: 30, page: 1, pageSize: 25);
+        var result = await ControllerFor(db).GetVelocity(days: 30, page: 1, pageSize: 25);
         var row = ApiResult.Property(ApiResult.Body(result), "Items").EnumerateArray().Single();
 
         Assert.Equal(50, ApiResult.Property(row, "UnitsIn").GetInt32());
@@ -353,7 +353,7 @@ public class ReportsTests
     }
 
     [Fact]
-    public void A_relocation_moves_no_velocity_needle()
+    public async Task A_relocation_moves_no_velocity_needle()
     {
         using var db = new TestDatabase();
         var item = db.AddItem();
@@ -367,7 +367,7 @@ public class ReportsTests
             ItemId = item.Id, SourceBinId = source.Id, DestinationBinId = destination.Id, Quantity = 15
         });
 
-        var result = ControllerFor(db).GetVelocity(days: 30, page: 1, pageSize: 25);
+        var result = await ControllerFor(db).GetVelocity(days: 30, page: 1, pageSize: 25);
         var row = ApiResult.Property(ApiResult.Body(result), "Items").EnumerateArray().Single();
 
         // 40 received; the relocation's two legs must not add to either side.
@@ -376,12 +376,12 @@ public class ReportsTests
     }
 
     [Fact]
-    public void Items_with_no_movement_in_the_window_still_appear_with_zeros()
+    public async Task Items_with_no_movement_in_the_window_still_appear_with_zeros()
     {
         using var db = new TestDatabase();
         db.AddItem("SKU-1", "Untouched Widget");
 
-        var result = ControllerFor(db).GetVelocity(days: 30, page: 1, pageSize: 25);
+        var result = await ControllerFor(db).GetVelocity(days: 30, page: 1, pageSize: 25);
         var row = ApiResult.Property(ApiResult.Body(result), "Items").EnumerateArray().Single();
 
         Assert.Equal(0, ApiResult.Property(row, "UnitsIn").GetInt32());
@@ -389,7 +389,7 @@ public class ReportsTests
     }
 
     [Fact]
-    public void Movements_older_than_the_window_do_not_count_toward_velocity()
+    public async Task Movements_older_than_the_window_do_not_count_toward_velocity()
     {
         using var db = new TestDatabase();
         var item = db.AddItem();
@@ -401,7 +401,7 @@ public class ReportsTests
         });
         db.Context.SaveChanges();
 
-        var result = ControllerFor(db).GetVelocity(days: 30, page: 1, pageSize: 25);
+        var result = await ControllerFor(db).GetVelocity(days: 30, page: 1, pageSize: 25);
         var row = ApiResult.Property(ApiResult.Body(result), "Items").EnumerateArray().Single();
 
         Assert.Equal(0, ApiResult.Property(row, "UnitsIn").GetInt32());

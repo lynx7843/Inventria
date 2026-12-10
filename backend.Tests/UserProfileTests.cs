@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Caching.Memory;
 using Inventria.Controllers;
 using Inventria.Models;
 using Microsoft.AspNetCore.Hosting;
@@ -30,7 +31,7 @@ public class UserProfileTests
     }
 
     private static UserProfileController ControllerFor(TestDatabase db, User user, IWebHostEnvironment? environment = null) =>
-        new(db.Context, environment ?? new FakeWebHostEnvironment(), AuthenticationTests.TestConfiguration())
+        new(db.Context, environment ?? new FakeWebHostEnvironment(), AuthenticationTests.TestConfiguration(), new LoginThrottle(new MemoryCache(new MemoryCacheOptions())))
         {
             ControllerContext = ApiResult.SignedInAs(user.Username, id: user.Id)
         };
@@ -84,7 +85,7 @@ public class UserProfileTests
     public void Changing_a_password_for_an_account_that_no_longer_exists_is_a_not_found()
     {
         using var db = new TestDatabase();
-        var controller = new UserProfileController(db.Context, new FakeWebHostEnvironment(), AuthenticationTests.TestConfiguration())
+        var controller = new UserProfileController(db.Context, new FakeWebHostEnvironment(), AuthenticationTests.TestConfiguration(), new LoginThrottle(new MemoryCache(new MemoryCacheOptions())))
         {
             ControllerContext = ApiResult.SignedInAs("ghost", id: 999)
         };
@@ -147,7 +148,7 @@ public class UserProfileTests
     public void Getting_the_profile_for_an_account_that_no_longer_exists_is_a_not_found()
     {
         using var db = new TestDatabase();
-        var controller = new UserProfileController(db.Context, new FakeWebHostEnvironment(), AuthenticationTests.TestConfiguration())
+        var controller = new UserProfileController(db.Context, new FakeWebHostEnvironment(), AuthenticationTests.TestConfiguration(), new LoginThrottle(new MemoryCache(new MemoryCacheOptions())))
         {
             ControllerContext = ApiResult.SignedInAs("ghost", id: 999)
         };
@@ -271,7 +272,7 @@ public class UserProfileTests
     public async Task Uploading_a_photo_for_an_account_that_no_longer_exists_is_a_not_found()
     {
         using var db = new TestDatabase();
-        var controller = new UserProfileController(db.Context, new FakeWebHostEnvironment(), AuthenticationTests.TestConfiguration())
+        var controller = new UserProfileController(db.Context, new FakeWebHostEnvironment(), AuthenticationTests.TestConfiguration(), new LoginThrottle(new MemoryCache(new MemoryCacheOptions())))
         {
             ControllerContext = ApiResult.SignedInAs("ghost", id: 999)
         };
@@ -279,5 +280,29 @@ public class UserProfileTests
         var result = await controller.UploadAvatar(FakeUpload(PngBytes));
 
         Assert.IsType<NotFoundObjectResult>(result);
+    }
+
+    [Fact]
+    public void Guessing_the_current_password_from_a_session_is_throttled()
+    {
+        using var db = new TestDatabase();
+        var alice = AddAccount(db, "alice", "original password");
+        var throttle = new LoginThrottle(new MemoryCache(new MemoryCacheOptions()));
+        UserProfileController Controller() =>
+            new(db.Context, new FakeWebHostEnvironment(), AuthenticationTests.TestConfiguration(), throttle)
+            {
+                ControllerContext = ApiResult.SignedInAs(alice.Username, id: alice.Id)
+            };
+
+        for (var i = 0; i < 10; i++)
+        {
+            Controller().ChangePassword(new ChangePasswordRequest { CurrentPassword = $"guess {i}", NewPassword = "attacker password" });
+        }
+
+        var result = Controller().ChangePassword(new ChangePasswordRequest { CurrentPassword = "original password", NewPassword = "attacker password" });
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        using var check = db.NewContext();
+        Assert.True(BCrypt.Net.BCrypt.Verify("original password", check.Users.Single().Password));
     }
 }

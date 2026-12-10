@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Sidebar from '$lib/components/shared/Sidebar.svelte';
+	import { toCsv } from '$lib/csv';
 	import Header from '$lib/components/shared/Header.svelte';
 	import SelectField from '$lib/components/shared/SelectField.svelte';
 	import { onMount } from 'svelte';
@@ -483,9 +484,7 @@
 			filename = 'velocity';
 		}
 
-		const csv = [headers, ...rows]
-			.map((row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(','))
-			.join('\r\n');
+		const csv = toCsv([headers, ...rows]);
 
 		const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
 		const link = document.createElement('a');
