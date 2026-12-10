@@ -3,11 +3,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Inventria.Models;
 using BCrypt.Net;
-using Microsoft.IdentityModel.Tokens;
 using System.ComponentModel.DataAnnotations;
-using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Text;
 
 namespace Inventria.Controllers;
 
@@ -157,27 +154,7 @@ public class AuthController : ControllerBase
     // turned on has actually been checked.
     private IActionResult SignInAs(User user, int? recoveryCodesRemaining = null)
     {
-        // --- Generate JWT Token ---
-        var tokenHandler = new JwtSecurityTokenHandler();
-        var key = Encoding.UTF8.GetBytes(_configuration["Jwt:Key"]!);
-        var expires = DateTime.UtcNow.AddHours(8); // Standard shift length
-
-        var tokenDescriptor = new SecurityTokenDescriptor
-        {
-            Subject = new ClaimsIdentity(new[]
-            {
-                new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()),
-                new Claim(ClaimTypes.Name, user.Username), // Using system ID instead of personal names
-                new Claim(ClaimTypes.Role, user.Role)
-            }),
-            Expires = expires,
-            SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(key), SecurityAlgorithms.HmacSha256Signature)
-        };
-
-        var token = tokenHandler.CreateToken(tokenDescriptor);
-        var jwtString = tokenHandler.WriteToken(token);
-
-        Response.Cookies.Append(AuthCookie.Name, jwtString, AuthCookie.Build(_configuration, expires));
+        AuthCookie.SignIn(Response, _configuration, user);
 
         return Ok(new
         {
@@ -196,6 +173,15 @@ public class AuthController : ControllerBase
     [HttpPost("logout")]
     public IActionResult Logout()
     {
+        // Ends this account's sessions server-side too: the cookie is only a copy,
+        // and a stolen one would otherwise keep working until it expired.
+        if (int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var userId)
+            && _context.Users.Find(userId) is { } user)
+        {
+            user.TokenVersion++;
+            _context.SaveChanges();
+        }
+
         Response.Cookies.Delete(AuthCookie.Name, AuthCookie.Build(_configuration));
         return Ok(new { message = "Logged out" });
     }

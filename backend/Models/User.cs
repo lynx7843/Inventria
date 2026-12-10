@@ -43,4 +43,8 @@ public class User
     public long? TotpLastUsedStep { get; set; }
 
     public List<RecoveryCode> RecoveryCodes { get; set; } = [];
+
+    // Copied into every session token; bumping it ends every session issued
+    // before (role or password change, logout). See AuthCookie.IsCurrent.
+    public int TokenVersion { get; set; }
 }

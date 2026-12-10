@@ -122,6 +122,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 }
 
                 return Task.CompletedTask;
+            },
+
+            // shortcut: one indexed user lookup per authenticated request, uncached; add a short MemoryCache if it shows up in a profile.
+            OnTokenValidated = context =>
+            {
+                var db = context.HttpContext.RequestServices.GetRequiredService<InventriaDbContext>();
+                if (!AuthCookie.IsCurrent(db, context.Principal!))
+                {
+                    context.Fail("This session has been ended.");
+                }
+
+                return Task.CompletedTask;
             }
         };
     });

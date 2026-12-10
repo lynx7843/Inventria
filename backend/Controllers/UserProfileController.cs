@@ -19,9 +19,11 @@ public class UserProfileController : ControllerBase
 {
     private readonly InventriaDbContext _context;
     private readonly IWebHostEnvironment _environment;
+    private readonly IConfiguration _configuration;
 
-    public UserProfileController(InventriaDbContext context, IWebHostEnvironment environment)
+    public UserProfileController(InventriaDbContext context, IWebHostEnvironment environment, IConfiguration configuration)
     {
+        _configuration = configuration;
         _context = context;
         _environment = environment;
     }
@@ -175,7 +177,10 @@ public class UserProfileController : ControllerBase
         }
 
         user.Password = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+        // Ends every other session (a stolen cookie included); this one is re-issued below.
+        user.TokenVersion++;
         _context.SaveChanges();
+        AuthCookie.SignIn(Response, _configuration, user);
 
         return Ok(new { Message = "Password changed successfully." });
     }

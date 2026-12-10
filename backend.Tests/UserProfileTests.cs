@@ -30,7 +30,7 @@ public class UserProfileTests
     }
 
     private static UserProfileController ControllerFor(TestDatabase db, User user, IWebHostEnvironment? environment = null) =>
-        new(db.Context, environment ?? new FakeWebHostEnvironment())
+        new(db.Context, environment ?? new FakeWebHostEnvironment(), AuthenticationTests.TestConfiguration())
         {
             ControllerContext = ApiResult.SignedInAs(user.Username, id: user.Id)
         };
@@ -41,18 +41,21 @@ public class UserProfileTests
         using var db = new TestDatabase();
         var alice = AddAccount(db, "alice", "original password");
 
-        var result = ControllerFor(db, alice).ChangePassword(new ChangePasswordRequest
+        var controller = ControllerFor(db, alice);
+        var result = controller.ChangePassword(new ChangePasswordRequest
         {
             CurrentPassword = "original password",
             NewPassword = "a stronger password"
         });
 
         Assert.IsType<OkObjectResult>(result);
+        Assert.Contains(AuthCookie.Name, controller.Response.Headers.SetCookie.ToString()); // ...this one is re-issued
 
         using var check = db.NewContext();
         var stored = check.Users.Single();
 
         Assert.True(BCrypt.Net.BCrypt.Verify("a stronger password", stored.Password));
+        Assert.Equal(1, stored.TokenVersion); // other sessions end...
         Assert.False(BCrypt.Net.BCrypt.Verify("original password", stored.Password));
     }
 
@@ -81,7 +84,7 @@ public class UserProfileTests
     public void Changing_a_password_for_an_account_that_no_longer_exists_is_a_not_found()
     {
         using var db = new TestDatabase();
-        var controller = new UserProfileController(db.Context, new FakeWebHostEnvironment())
+        var controller = new UserProfileController(db.Context, new FakeWebHostEnvironment(), AuthenticationTests.TestConfiguration())
         {
             ControllerContext = ApiResult.SignedInAs("ghost", id: 999)
         };
@@ -144,7 +147,7 @@ public class UserProfileTests
     public void Getting_the_profile_for_an_account_that_no_longer_exists_is_a_not_found()
     {
         using var db = new TestDatabase();
-        var controller = new UserProfileController(db.Context, new FakeWebHostEnvironment())
+        var controller = new UserProfileController(db.Context, new FakeWebHostEnvironment(), AuthenticationTests.TestConfiguration())
         {
             ControllerContext = ApiResult.SignedInAs("ghost", id: 999)
         };
@@ -268,7 +271,7 @@ public class UserProfileTests
     public async Task Uploading_a_photo_for_an_account_that_no_longer_exists_is_a_not_found()
     {
         using var db = new TestDatabase();
-        var controller = new UserProfileController(db.Context, new FakeWebHostEnvironment())
+        var controller = new UserProfileController(db.Context, new FakeWebHostEnvironment(), AuthenticationTests.TestConfiguration())
         {
             ControllerContext = ApiResult.SignedInAs("ghost", id: 999)
         };

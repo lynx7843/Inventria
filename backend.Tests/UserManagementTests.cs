@@ -138,6 +138,7 @@ public class UserManagementTests
 
         Assert.Equal(UserRoles.Admin, updated.Role);
         Assert.Equal(originalHash, updated.Password);
+        Assert.Equal(1, updated.TokenVersion); // a role change ends the old sessions
         Assert.True(BCrypt.Net.BCrypt.Verify("original password", updated.Password));
     }
 
