@@ -655,4 +655,19 @@ public class TwoFactorTests
         Assert.True(ApiResult.Property(after, "Enabled").GetBoolean());
         Assert.Equal(TwoFactor.RecoveryCodeCount - 1, ApiResult.Property(after, "RecoveryCodesRemaining").GetInt32());
     }
+
+    [Fact]
+    public void A_ticket_redeemed_in_parallel_is_honoured_exactly_once()
+    {
+        var pending = new PendingTwoFactorLogins(new MemoryCache(new MemoryCacheOptions()));
+        var ticket = pending.Issue(7);
+        var redeemed = 0;
+
+        Parallel.For(0, 32, _ =>
+        {
+            if (pending.Redeem(ticket) != null) Interlocked.Increment(ref redeemed);
+        });
+
+        Assert.Equal(1, redeemed);
+    }
 }
