@@ -192,6 +192,7 @@ public class UpdateMeRequest
 {
     [NotBlank(ErrorMessage = "Username is required.")]
     [StringLength(100, ErrorMessage = "Username cannot be longer than 100 characters.")]
+    [RegularExpression(@"^\s*[A-Za-z0-9._-]+\s*$", ErrorMessage = "Username can only use letters, digits, dots, dashes and underscores.")]
     public string Username { get; set; } = string.Empty;
 
     // Optional: the account can be edited before an email is ever set.

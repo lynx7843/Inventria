@@ -254,4 +254,19 @@ public class UserManagementTests
         Assert.Equal(valid, System.ComponentModel.DataAnnotations.Validator.TryValidateObject(
             request, new System.ComponentModel.DataAnnotations.ValidationContext(request), results, validateAllProperties: true));
     }
+
+    [Theory]
+    [InlineData("alice.b-2_x", true)]
+    [InlineData(" alice ", true)]
+    [InlineData("admin\u200B", false)]
+    [InlineData("\uFF41dmin", false)]
+    [InlineData("john smith", false)]
+    public void Usernames_are_limited_to_plain_characters(string username, bool valid)
+    {
+        var request = new UserRequest { Username = username, Password = "long enough", Role = UserRoles.Employee };
+        var results = new List<System.ComponentModel.DataAnnotations.ValidationResult>();
+
+        Assert.Equal(valid, System.ComponentModel.DataAnnotations.Validator.TryValidateObject(
+            request, new System.ComponentModel.DataAnnotations.ValidationContext(request), results, validateAllProperties: true));
+    }
 }
