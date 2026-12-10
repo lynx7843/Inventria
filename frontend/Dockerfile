@@ -6,10 +6,7 @@ FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdc
 WORKDIR /app
 
 COPY frontend/package.json frontend/package-lock.json ./
-# Not `npm ci`: package-lock.json is currently out of sync with package.json
-# (missing/mismatched @emnapi/* optional deps of esbuild/rollup), which `ci`
-# refuses to run against regardless of platform. `install` tolerates it.
-RUN npm install
+RUN npm ci
 
 COPY frontend/ .
 
