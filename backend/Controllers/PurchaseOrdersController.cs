@@ -287,6 +287,12 @@ public class PurchaseOrdersController : ControllerBase
     [HttpPost("{id}/lines/{lineId}/receive")]
     public IActionResult ReceiveLine(int id, int lineId, [FromBody] ReceivePurchaseOrderLineRequest request)
     {
+        // Serialises concurrent requests on this order: the second waits on this row
+        // lock until the first commits, then the checks below see its result - so a
+        // double-tap cannot move stock twice. Rolled back on any early return.
+        using var tx = _context.Database.BeginTransaction();
+        _context.PurchaseOrders.Where(x => x.Id == id).ExecuteUpdate(s => s.SetProperty(x => x.Status, x => x.Status));
+
         var order = _context.PurchaseOrders
             .Include(o => o.Lines)
             .FirstOrDefault(o => o.Id == id);
@@ -339,6 +345,7 @@ public class PurchaseOrdersController : ControllerBase
         RecomputeStatus(order);
         _context.SaveChanges();
 
+        tx.Commit();
         return Ok(new
         {
             Message = $"Successfully received {request.Quantity} units of {item.Name} into {bin.Zone}-{bin.Aisle}-{bin.Shelf}.",

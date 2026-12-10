@@ -300,6 +300,12 @@ public class TransfersController : ControllerBase
     [HttpPost("{id}/ship")]
     public IActionResult ShipTransfer(int id)
     {
+        // Serialises concurrent requests on this transfer: the second waits on this row
+        // lock until the first commits, then the checks below see its result - so a
+        // double-tap cannot move stock twice. Rolled back on any early return.
+        using var tx = _context.Database.BeginTransaction();
+        _context.Transfers.Where(x => x.Id == id).ExecuteUpdate(s => s.SetProperty(x => x.Status, x => x.Status));
+
         var transfer = _context.Transfers.Include(t => t.Lines).FirstOrDefault(t => t.Id == id);
         if (transfer == null) return NotFound(new { Message = "Transfer not found." });
 
@@ -337,6 +343,7 @@ public class TransfersController : ControllerBase
         shipped.ShippedBy = CurrentUsername;
         _context.SaveChanges();
 
+        tx.Commit();
         return Ok(new { Message = "Transfer shipped.", Transfer = TransferDetail(shipped) });
     }
 
@@ -438,6 +445,12 @@ public class TransfersController : ControllerBase
     [HttpPost("{id}/receive")]
     public IActionResult ReceiveTransfer(int id)
     {
+        // Serialises concurrent requests on this transfer: the second waits on this row
+        // lock until the first commits, then the checks below see its result - so a
+        // double-tap cannot move stock twice. Rolled back on any early return.
+        using var tx = _context.Database.BeginTransaction();
+        _context.Transfers.Where(x => x.Id == id).ExecuteUpdate(s => s.SetProperty(x => x.Status, x => x.Status));
+
         var transfer = _context.Transfers.Include(t => t.Lines).FirstOrDefault(t => t.Id == id);
         if (transfer == null) return NotFound(new { Message = "Transfer not found." });
 
@@ -465,6 +478,7 @@ public class TransfersController : ControllerBase
         arrived.ReceivedBy = CurrentUsername;
         _context.SaveChanges();
 
+        tx.Commit();
         return Ok(new { Message = "Transfer received.", Transfer = TransferDetail(arrived) });
     }
 }

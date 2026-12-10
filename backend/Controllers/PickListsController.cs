@@ -201,6 +201,12 @@ public class PickListsController : ControllerBase
     [HttpPost("{id}/lines/{lineId}/pick")]
     public IActionResult PickLine(int id, int lineId, [FromBody] PickPickListLineRequest request)
     {
+        // Serialises concurrent requests on this pick list: the second waits on this row
+        // lock until the first commits, then the checks below see its result - so a
+        // double-tap cannot move stock twice. Rolled back on any early return.
+        using var tx = _context.Database.BeginTransaction();
+        _context.PickLists.Where(x => x.Id == id).ExecuteUpdate(s => s.SetProperty(x => x.Status, x => x.Status));
+
         // DetailQuery rather than a plain Include(l => l.Lines): the response
         // below hands back ListDetail, whose per-line item name, SKU and bin
         // address are read off those navigation properties. Without them loaded
@@ -270,6 +276,7 @@ public class PickListsController : ControllerBase
 
         _context.SaveChanges();
 
+        tx.Commit();
         return Ok(new
         {
             Message = $"Picked {quantity} units.",
