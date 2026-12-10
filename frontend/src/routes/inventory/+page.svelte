@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Sidebar from '$lib/components/shared/Sidebar.svelte';
+	import { toCsv } from '$lib/csv';
 	import Header from '$lib/components/shared/Header.svelte';
 	import InputField from '$lib/components/shared/InputField.svelte';
 	import Button from '$lib/components/shared/Button.svelte';
@@ -260,11 +261,7 @@
 			])
 		];
 
-		// Anything holding a quote, comma or newline has to be quoted, with inner
-		// quotes doubled - a product name is free text, so this is not hypothetical.
-		const csv = rows
-			.map((row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(','))
-			.join('\r\n');
+		const csv = toCsv(rows);
 
 		const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
 		const link = document.createElement('a');
