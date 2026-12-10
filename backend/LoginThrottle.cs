@@ -62,6 +62,15 @@ public sealed class LoginThrottle
 
     public void RecordFailure(string username) => RecordFailureKey(Key(username));
 
+    // Counts the attempt before the slow password check, so a parallel burst cannot all slip under the limit.
+    // A correct password then clears it via RecordSuccess.
+    public bool TryBeginAttempt(string username, out TimeSpan retryAfter)
+    {
+        var (attempts, failures) = RecordFailureKey(Key(username));
+        retryAfter = attempts.ResetsAt - DateTimeOffset.UtcNow;
+        return failures <= MaxFailures;
+    }
+
     // Separate from the password count, which a correct password resets - sharing it let 2FA codes be guessed forever.
     public bool IsSecondFactorLockedOut(int userId, out TimeSpan retryAfter) => IsLockedOutKey(SecondFactorKey(userId), out retryAfter);
 
@@ -88,7 +97,7 @@ public sealed class LoginThrottle
     }
 
     /// <summary>Records a rejected sign-in attempt against this username.</summary>
-    private void RecordFailureKey(string key)
+    private (Attempts Attempts, int Failures) RecordFailureKey(string key)
     {
         Attempts attempts;
 
@@ -116,7 +125,7 @@ public sealed class LoginThrottle
             attempts = existing;
         }
 
-        Interlocked.Increment(ref attempts.Failures);
+        return (attempts, Interlocked.Increment(ref attempts.Failures));
     }
 
     /// <summary>Clears the count after the right password was given.</summary>

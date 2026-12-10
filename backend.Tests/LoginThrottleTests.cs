@@ -107,4 +107,18 @@ public class LoginThrottleTests
 
         Assert.True(throttle.IsLockedOut("Admin", out _));
     }
+
+    [Fact]
+    public void A_parallel_burst_gets_no_more_than_the_limit()
+    {
+        var throttle = new LoginThrottle(new MemoryCache(new MemoryCacheOptions()));
+        var allowed = 0;
+
+        Parallel.For(0, 40, i =>
+        {
+            if (throttle.TryBeginAttempt("alice", out _)) Interlocked.Increment(ref allowed);
+        });
+
+        Assert.Equal(10, allowed);
+    }
 }

@@ -38,7 +38,7 @@ public class AuthController : ControllerBase
     [HttpPost("login")]
     public IActionResult Login([FromBody] LoginRequest request)
     {
-        if (_throttle.IsLockedOut(request.Username, out var retryAfter))
+        if (!_throttle.TryBeginAttempt(request.Username, out var retryAfter))
         {
             Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
 
@@ -53,8 +53,6 @@ public class AuthController : ControllerBase
 
         if (user == null || !passwordMatches)
         {
-            _throttle.RecordFailure(request.Username);
-
             return Unauthorized(new { message = "Invalid username or password." });
         }
 
