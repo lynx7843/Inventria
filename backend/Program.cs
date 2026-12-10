@@ -18,6 +18,7 @@ using System.Text;
 using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
 
 // Replaces the default console-only logger with one that also writes to a
 // rolling file, so the seed warnings below (the generated/default admin and
@@ -292,6 +293,16 @@ var app = builder.Build();
 // plaintext password and a log file is exactly the wrong place for it.
 app.UseSerilogRequestLogging();
 
+app.Use(async (context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers.XContentTypeOptions = "nosniff";
+    headers.XFrameOptions = "DENY";
+    headers["Referrer-Policy"] = "no-referrer";
+    headers.ContentSecurityPolicy = "frame-ancestors 'none'";
+    await next();
+});
+
 // CheckForOverflowUnderflow (inventria.csproj) turns a balance pushed past int
 // into an OverflowException; nothing was saved, so it is the caller's request
 // that is out of range, not a server fault.
@@ -340,6 +351,7 @@ if (app.Environment.IsDevelopment())
 // single public origin and no such cross-origin hop, so keep enforcing HTTPS.
 if (!app.Environment.IsDevelopment())
 {
+    app.UseHsts();
     app.UseHttpsRedirection();
 }
 
