@@ -398,4 +398,39 @@ public class StockMovementTests
             check.InventoryBalances.Sum(x => x.Quantity),
             check.StockMovements.Sum(m => m.QuantityChanged));
     }
+
+    // --- OVERFLOW --------------------------------------------------------
+
+    [Fact]
+    public void Receiving_past_the_int_limit_throws_and_saves_nothing()
+    {
+        using var db = new TestDatabase();
+        var item = db.AddItem();
+        var bin = db.AddBin();
+        db.AddBalance(item, bin, int.MaxValue - 1);
+
+        Assert.Throws<OverflowException>(() => ControllerFor(db).ReceiveStock(new ReceiveStockRequest
+        {
+            ItemId = item.Id,
+            WarehouseBinId = bin.Id,
+            Quantity = 5
+        }));
+
+        using var check = db.NewContext();
+        Assert.Equal(int.MaxValue - 1, check.InventoryBalances.Single().Quantity);
+        Assert.Empty(check.StockMovements);
+    }
+
+    [Theory]
+    [InlineData(StockMovement.MaxQuantity, true)]
+    [InlineData(StockMovement.MaxQuantity + 1, false)]
+    [InlineData(int.MaxValue, false)]
+    public void A_single_receive_is_capped_at_the_maximum_quantity(int quantity, bool valid)
+    {
+        var request = new ReceiveStockRequest { ItemId = 1, WarehouseBinId = 1, Quantity = quantity };
+        var results = new List<System.ComponentModel.DataAnnotations.ValidationResult>();
+
+        Assert.Equal(valid, System.ComponentModel.DataAnnotations.Validator.TryValidateObject(
+            request, new System.ComponentModel.DataAnnotations.ValidationContext(request), results, validateAllProperties: true));
+    }
 }

@@ -500,7 +500,7 @@ public class AddCountSheetLineRequest
 
 public class RecordCountRequest
 {
-    [Range(0, int.MaxValue, ErrorMessage = "Counted quantity cannot be negative.")]
+    [Range(0, StockMovement.MaxQuantity, ErrorMessage = "Counted quantity must be between 0 and 1,000,000.")]
     public int CountedQuantity { get; set; }
 
     [StringLength(200, ErrorMessage = "Reason code cannot be longer than 200 characters.")]

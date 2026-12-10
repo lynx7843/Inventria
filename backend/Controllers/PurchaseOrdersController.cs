@@ -348,7 +348,7 @@ public class PurchaseOrderLineRequest
     [Range(1, int.MaxValue, ErrorMessage = "Choose an item for each line.")]
     public int ItemId { get; set; }
 
-    [Range(1, int.MaxValue, ErrorMessage = "Quantity ordered must be a whole number greater than zero.")]
+    [Range(1, StockMovement.MaxQuantity, ErrorMessage = "Quantity ordered must be a whole number between 1 and 1,000,000.")]
     public int QuantityOrdered { get; set; }
 
     [Range(typeof(decimal), "0", "79228162514264337593543950335", ErrorMessage = "Unit cost cannot be negative.")]
@@ -374,7 +374,7 @@ public class ReceivePurchaseOrderLineRequest
     [Range(1, int.MaxValue, ErrorMessage = "Choose the bin the stock is going into.")]
     public int WarehouseBinId { get; set; }
 
-    [Range(1, int.MaxValue, ErrorMessage = "Quantity must be a whole number greater than zero.")]
+    [Range(1, StockMovement.MaxQuantity, ErrorMessage = "Quantity must be a whole number between 1 and 1,000,000.")]
     public int Quantity { get; set; }
 
     // Required only when the item tracks lots - same as ReceiveStockRequest.

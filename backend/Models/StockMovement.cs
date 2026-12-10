@@ -9,6 +9,10 @@ public class StockMovement
     public int? WarehouseBinId { get; set; }
     public string TransactionType { get; set; } = string.Empty; // "RECEIVE", "PICK", "RELOCATE", "ADJUST", "ASSEMBLE", or "RETURN"
     public int QuantityChanged { get; set; }
+
+    // Upper bound on any single quantity a request may carry - far beyond a real
+    // delivery, far below where int balances and their sums overflow.
+    public const int MaxQuantity = 1_000_000;
     public DateTime Timestamp { get; set; } = DateTime.UtcNow;
     public string PerformedBy { get; set; } = string.Empty; // The Employee ID who made the change
 

@@ -282,7 +282,7 @@ public class PickListLineRequest
     [Range(1, int.MaxValue, ErrorMessage = "Choose the bin to pick from for each line.")]
     public int WarehouseBinId { get; set; }
 
-    [Range(1, int.MaxValue, ErrorMessage = "Quantity must be a whole number greater than zero.")]
+    [Range(1, StockMovement.MaxQuantity, ErrorMessage = "Quantity must be a whole number between 1 and 1,000,000.")]
     public int Quantity { get; set; }
 
     // Required only when the item tracks lots - same as PickStockRequest.
@@ -301,6 +301,6 @@ public class PickPickListLineRequest
     // Null picks whatever remains on the line - the common case, a picker
     // who found the full amount. Given only to record a short pick, the same
     // way a real shelf sometimes comes up short.
-    [Range(1, int.MaxValue, ErrorMessage = "Quantity must be a whole number greater than zero.")]
+    [Range(1, StockMovement.MaxQuantity, ErrorMessage = "Quantity must be a whole number between 1 and 1,000,000.")]
     public int? Quantity { get; set; }
 }

@@ -197,6 +197,30 @@ public class AssemblyTests
     }
 
     [Fact]
+    public void A_build_whose_component_total_exceeds_int_is_a_shortage_not_a_wraparound()
+    {
+        using var db = new TestDatabase();
+        var kit = db.AddItem("KIT", "Kit");
+        var part = db.AddItem("PART", "Part");
+        var bin = db.AddBin();
+        db.AddBalance(part, bin, 10);
+        var controller = ControllerFor(db);
+
+        controller.SetBom(kit.Id, new SetBillOfMaterialsRequest
+        {
+            Components = [new BillOfMaterialComponentRequest { ComponentItemId = part.Id, QuantityRequired = 1_000_000 }]
+        });
+
+        // 1,000,000 x 1,000,000 wrapped as int would be a small number the bin "has".
+        var result = controller.BuildAssembly(new BuildAssemblyRequest { ItemId = kit.Id, WarehouseBinId = bin.Id, Quantity = 1_000_000 });
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        using var check = db.NewContext();
+        Assert.Equal(10, check.InventoryBalances.Single(b => b.ItemId == part.Id).Quantity);
+        Assert.Empty(check.StockMovements);
+    }
+
+    [Fact]
     public void Building_an_item_with_no_bill_of_materials_is_refused()
     {
         using var db = new TestDatabase();

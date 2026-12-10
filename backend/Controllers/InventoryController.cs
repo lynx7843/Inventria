@@ -717,7 +717,7 @@ public class ReceiveStockRequest
     [Range(1, int.MaxValue, ErrorMessage = "Choose the bin the stock is going into.")]
     public int WarehouseBinId { get; set; }
 
-    [Range(1, int.MaxValue, ErrorMessage = "Quantity must be a whole number greater than zero.")]
+    [Range(1, StockMovement.MaxQuantity, ErrorMessage = "Quantity must be a whole number between 1 and 1,000,000.")]
     public int Quantity { get; set; }
 
     // Required only when the item tracks lots - see
@@ -741,7 +741,7 @@ public class PickStockRequest
     [Range(1, int.MaxValue, ErrorMessage = "Choose the bin to pick from.")]
     public int WarehouseBinId { get; set; }
 
-    [Range(1, int.MaxValue, ErrorMessage = "Quantity must be a whole number greater than zero.")]
+    [Range(1, StockMovement.MaxQuantity, ErrorMessage = "Quantity must be a whole number between 1 and 1,000,000.")]
     public int Quantity { get; set; }
 
     // Required only when the item tracks lots, to say which batch to pick
@@ -761,7 +761,7 @@ public class RelocateStockRequest
     [Range(1, int.MaxValue, ErrorMessage = "Choose the bin the stock is going to.")]
     public int DestinationBinId { get; set; }
 
-    [Range(1, int.MaxValue, ErrorMessage = "Quantity must be a whole number greater than zero.")]
+    [Range(1, StockMovement.MaxQuantity, ErrorMessage = "Quantity must be a whole number between 1 and 1,000,000.")]
     public int Quantity { get; set; }
 
     // Required only when the item tracks lots, to say which batch is moving -

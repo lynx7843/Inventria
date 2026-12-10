@@ -278,6 +278,22 @@ var app = builder.Build();
 // plaintext password and a log file is exactly the wrong place for it.
 app.UseSerilogRequestLogging();
 
+// CheckForOverflowUnderflow (inventria.csproj) turns a balance pushed past int
+// into an OverflowException; nothing was saved, so it is the caller's request
+// that is out of range, not a server fault.
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next();
+    }
+    catch (OverflowException) when (!context.Response.HasStarted)
+    {
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        await context.Response.WriteAsJsonAsync(new { Message = "That quantity would take a stock total past what can be stored." });
+    }
+});
+
 if (!totpProtector.IsConfigured)
 {
     app.Logger.LogWarning(

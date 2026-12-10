@@ -480,7 +480,7 @@ public class TransferLineRequest
     [Range(1, int.MaxValue, ErrorMessage = "Choose the bin the stock is arriving into.")]
     public int DestinationBinId { get; set; }
 
-    [Range(1, int.MaxValue, ErrorMessage = "Quantity must be a whole number greater than zero.")]
+    [Range(1, StockMovement.MaxQuantity, ErrorMessage = "Quantity must be a whole number between 1 and 1,000,000.")]
     public int Quantity { get; set; }
 
     // Required only when the item tracks lots - same as RelocateStockRequest.

@@ -188,7 +188,8 @@ public class AssemblyController : ControllerBase
 
                 foreach (var component in bom.Components)
                 {
-                    var required = component.QuantityRequired * request.Quantity;
+                    // long: QuantityRequired x Quantity can exceed int, and that must read as a shortage.
+                    var required = (long)component.QuantityRequired * request.Quantity;
                     var balance = _context.InventoryBalances.FirstOrDefault(b =>
                         b.ItemId == component.ComponentItemId && b.WarehouseBinId == request.WarehouseBinId);
 
@@ -212,7 +213,7 @@ public class AssemblyController : ControllerBase
 
                 foreach (var component in bom.Components)
                 {
-                    var required = component.QuantityRequired * request.Quantity;
+                    var required = component.QuantityRequired * request.Quantity; // fits: checked above against a balance
                     balances[component.ComponentItemId].Quantity -= required;
 
                     _context.StockMovements.Add(new StockMovement
@@ -287,7 +288,7 @@ public class BillOfMaterialComponentRequest
     [Range(1, int.MaxValue, ErrorMessage = "Choose a component item.")]
     public int ComponentItemId { get; set; }
 
-    [Range(1, int.MaxValue, ErrorMessage = "Quantity required must be a whole number greater than zero.")]
+    [Range(1, StockMovement.MaxQuantity, ErrorMessage = "Quantity required must be a whole number between 1 and 1,000,000.")]
     public int QuantityRequired { get; set; }
 }
 
@@ -305,6 +306,6 @@ public class BuildAssemblyRequest
     [Range(1, int.MaxValue, ErrorMessage = "Choose the bin to build in.")]
     public int WarehouseBinId { get; set; }
 
-    [Range(1, int.MaxValue, ErrorMessage = "Quantity must be a whole number greater than zero.")]
+    [Range(1, StockMovement.MaxQuantity, ErrorMessage = "Quantity must be a whole number between 1 and 1,000,000.")]
     public int Quantity { get; set; }
 }

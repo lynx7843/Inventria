@@ -4,6 +4,8 @@
     <TargetFramework>net9.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Stock balances are ints: a wrapped sum must throw, never silently corrupt the books. -->
+    <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
     <UserSecretsId>0d8e69c7-99df-4d0f-ac05-13041103a9a9</UserSecretsId>
   </PropertyGroup>
 
