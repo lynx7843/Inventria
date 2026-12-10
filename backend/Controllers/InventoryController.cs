@@ -98,7 +98,7 @@ public class InventoryController : ControllerBase
         // caller asking for the nearest sensible thing, not a malformed request,
         // and answering them with the first page of 200 is more useful than a
         // 400 they have to write code to handle.
-        page = Math.Max(page, 1);
+        page = Math.Clamp(page, 1, 100_000);
         pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
 
         // Ordered because paging demands it: without an ORDER BY, SQL Server is

@@ -26,7 +26,7 @@ public class AuditLogsController : ControllerBase
     private const int MaxPageSize = 200;
 
     private static (int page, int pageSize) ClampPaging(int page, int pageSize)
-        => (Math.Max(page, 1), Math.Clamp(pageSize, 1, MaxPageSize));
+        => (Math.Clamp(page, 1, 100_000), Math.Clamp(pageSize, 1, MaxPageSize));
 
     [HttpGet]
     public IActionResult GetAuditLogs(
