@@ -398,6 +398,33 @@ public class TwoFactorTests
     }
 
     [Fact]
+    public void An_older_code_is_refused_once_a_newer_one_was_used()
+    {
+        using var db = new TestDatabase();
+        var user = AddAccount(db);
+        var (secret, _) = Enrol(db, user);
+        var pending = new PendingTwoFactorLogins(new MemoryCache(new MemoryCacheOptions()));
+        var totp = new Totp(secret);
+
+        var first = AuthFor(db, pending);
+        Assert.IsType<OkObjectResult>(first.LoginTwoFactor(new TwoFactorLoginRequest
+        {
+            Ticket = LoginAndExpectPrompt(first, user.Username),
+            Code = totp.ComputeTotp()
+        }));
+
+        var second = AuthFor(db, pending);
+        var older = second.LoginTwoFactor(new TwoFactorLoginRequest
+        {
+            Ticket = LoginAndExpectPrompt(second, user.Username),
+            Code = totp.ComputeTotp(DateTime.UtcNow.AddSeconds(-30))
+        });
+
+        Assert.IsType<UnauthorizedObjectResult>(older);
+        AssertNotSignedIn(second);
+    }
+
+    [Fact]
     public void The_same_code_cannot_be_used_twice()
     {
         using var db = new TestDatabase();
@@ -654,5 +681,20 @@ public class TwoFactorTests
         var after = ApiResult.Body(ControllerFor(db, user).GetStatus());
         Assert.True(ApiResult.Property(after, "Enabled").GetBoolean());
         Assert.Equal(TwoFactor.RecoveryCodeCount - 1, ApiResult.Property(after, "RecoveryCodesRemaining").GetInt32());
+    }
+
+    [Fact]
+    public void A_ticket_redeemed_in_parallel_is_honoured_exactly_once()
+    {
+        var pending = new PendingTwoFactorLogins(new MemoryCache(new MemoryCacheOptions()));
+        var ticket = pending.Issue(7);
+        var redeemed = 0;
+
+        Parallel.For(0, 32, _ =>
+        {
+            if (pending.Redeem(ticket) != null) Interlocked.Increment(ref redeemed);
+        });
+
+        Assert.Equal(1, redeemed);
     }
 }

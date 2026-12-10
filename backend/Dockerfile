@@ -1,7 +1,7 @@
 # Build the published app and a self-contained EF Core migration bundle in one
 # SDK stage, then ship only the ASP.NET Core runtime - the SDK and dotnet-ef
 # never need to exist in the image that actually runs in production.
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
 WORKDIR /src
 
 COPY backend/inventria.csproj backend/
@@ -27,7 +27,7 @@ RUN dotnet tool install --global dotnet-ef --version 10.* \
         --target-runtime linux-x64 \
         --output /app/publish/efbundle
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7 AS final
 WORKDIR /app
 
 # curl backs docker-compose.yml's healthcheck against GET /health - this
@@ -39,5 +39,7 @@ RUN apt-get update \
 COPY --from=build /app/publish .
 COPY backend/docker-entrypoint.sh .
 RUN chmod +x docker-entrypoint.sh efbundle
+RUN mkdir -p logs wwwroot/uploads/avatars && chown -R $APP_UID logs wwwroot
+USER $APP_UID
 
 ENTRYPOINT ["./docker-entrypoint.sh"]

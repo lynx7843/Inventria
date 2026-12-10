@@ -32,6 +32,7 @@ public sealed class PendingTwoFactorLogins
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
 
     private readonly IMemoryCache _cache;
+    private readonly object _redeemGate = new();
 
     public PendingTwoFactorLogins(IMemoryCache cache)
     {
@@ -70,11 +71,15 @@ public sealed class PendingTwoFactorLogins
         if (string.IsNullOrWhiteSpace(ticket)) return null;
 
         var key = KeyFor(ticket);
-        if (!_cache.TryGetValue(key, out int userId)) return null;
 
-        _cache.Remove(key);
+        // Check-and-remove as one step: parallel requests must not each get a guess from one ticket.
+        lock (_redeemGate)
+        {
+            if (!_cache.TryGetValue(key, out int userId)) return null;
 
-        return userId;
+            _cache.Remove(key);
+            return userId;
+        }
     }
 
     private static string KeyFor(string ticket) => $"pending-2fa:{ticket}";

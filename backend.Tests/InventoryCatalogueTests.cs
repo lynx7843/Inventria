@@ -303,4 +303,15 @@ public class InventoryCatalogueTests
 
         Assert.IsType<NotFoundObjectResult>(result);
     }
+
+    [Fact]
+    public void An_absurd_page_number_is_an_empty_page_not_an_overflow()
+    {
+        using var db = new TestDatabase();
+        db.AddItem();
+
+        var result = ControllerFor(db).GetAllItems(page: int.MaxValue);
+
+        Assert.IsType<OkObjectResult>(result);
+    }
 }

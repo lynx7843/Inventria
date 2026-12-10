@@ -69,9 +69,9 @@ public class UserProfileController : ControllerBase
         }
 
         user.Username = username;
-        user.Email = request.Email?.Trim() ?? string.Empty;
-        user.NotifyLowStock = request.NotifyLowStock;
-        user.NotifyDailySummary = request.NotifyDailySummary;
+        if (request.Email != null) user.Email = request.Email.Trim();
+        if (request.NotifyLowStock is { } lowStock) user.NotifyLowStock = lowStock;
+        if (request.NotifyDailySummary is { } dailySummary) user.NotifyDailySummary = dailySummary;
 
         try
         {
@@ -82,10 +82,9 @@ public class UserProfileController : ControllerBase
             return BadRequest(new { Message = "Username already exists." });
         }
 
-        // The JWT's Name claim still carries the old username until the next
-        // login - same staleness UsersController.UpdateUser already accepts for
-        // an admin renaming someone else. Returning the fresh values lets the
-        // caller update what it has cached (localStorage) without waiting on that.
+        // Re-issued so the token's name claim, which the audit log records, follows a rename.
+        AuthCookie.SignIn(Response, _configuration, user);
+
         return Ok(new
         {
             Message = "Profile updated successfully.",
@@ -192,6 +191,7 @@ public class UpdateMeRequest
 {
     [NotBlank(ErrorMessage = "Username is required.")]
     [StringLength(100, ErrorMessage = "Username cannot be longer than 100 characters.")]
+    [RegularExpression(@"^\s*[A-Za-z0-9._-]+\s*$", ErrorMessage = "Username can only use letters, digits, dots, dashes and underscores.")]
     public string Username { get; set; } = string.Empty;
 
     // Optional: the account can be edited before an email is ever set.
@@ -199,12 +199,9 @@ public class UpdateMeRequest
     [StringLength(255, ErrorMessage = "Email cannot be longer than 255 characters.")]
     public string? Email { get; set; }
 
-    // The Settings page's two notification toggles. This endpoint replaces the
-    // whole profile the way it already does for Username and Email, so these
-    // are read the same way - whatever the caller currently has switched on -
-    // rather than treated as an optional partial update.
-    public bool NotifyLowStock { get; set; }
-    public bool NotifyDailySummary { get; set; }
+    // Omitted fields (null) are left as they are.
+    public bool? NotifyLowStock { get; set; }
+    public bool? NotifyDailySummary { get; set; }
 }
 
 public class ChangePasswordRequest
@@ -216,6 +213,6 @@ public class ChangePasswordRequest
     // bytes, so anything longer is a password whose tail does not actually
     // protect the account.
     [NotBlank(ErrorMessage = "New password is required.")]
-    [StringLength(72, ErrorMessage = "Password cannot be longer than 72 characters.")]
+    [StringLength(72, MinimumLength = 8, ErrorMessage = "Password must be 8 to 72 characters.")]
     public string NewPassword { get; set; } = string.Empty;
 }

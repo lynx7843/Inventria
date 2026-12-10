@@ -89,6 +89,11 @@ public class UsersController : ControllerBase
             return BadRequest(new { Message = "Username already exists." });
         }
 
+        if (user.Role == UserRoles.Admin && request.Role != UserRoles.Admin && IsLastAdmin(user))
+        {
+            return BadRequest(new { Message = "This is the last Admin. Promote someone else first." });
+        }
+
         // A demotion or a reset password must not leave the old sessions working.
         if (user.Role != request.Role || !string.IsNullOrWhiteSpace(request.Password))
         {
@@ -117,11 +122,18 @@ public class UsersController : ControllerBase
         return Ok(new { Message = "User updated successfully." });
     }
 
+    private bool IsLastAdmin(User user) => !_context.Users.Any(u => u.Role == UserRoles.Admin && u.Id != user.Id);
+
     [HttpDelete("{id}")]
     public IActionResult DeleteUser(int id)
     {
         var user = _context.Users.Find(id);
         if (user == null) return NotFound(new { Message = "User not found." });
+
+        if (user.Role == UserRoles.Admin && IsLastAdmin(user))
+        {
+            return BadRequest(new { Message = "This is the last Admin. Promote someone else first." });
+        }
 
         _context.Users.Remove(user);
         _context.SaveChanges();
@@ -138,6 +150,7 @@ public class UserRequest
     // caller as a 500 rather than as "that is too long".
     [NotBlank(ErrorMessage = "Username is required.")]
     [StringLength(100, ErrorMessage = "Username cannot be longer than 100 characters.")]
+    [RegularExpression(@"^\s*[A-Za-z0-9._-]+\s*$", ErrorMessage = "Username can only use letters, digits, dots, dashes and underscores.")]
     public string Username { get; set; } = string.Empty;
 
     // Not [NotBlank]: an update sends this empty to mean "keep the current
@@ -146,6 +159,7 @@ public class UserRequest
     // and ignores the rest, so anything longer is a password whose tail does not
     // actually protect the account.
     [StringLength(72, ErrorMessage = "Password cannot be longer than 72 characters.")]
+    [RegularExpression(@"^(\s*|[\s\S]{8,})$", ErrorMessage = "Password must be at least 8 characters.")] // blank = keep current
     public string Password { get; set; } = string.Empty;
 
     // The whitelist. Any other string produces an account that logs in and then

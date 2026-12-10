@@ -97,4 +97,28 @@ public class LoginThrottleTests
 
         Assert.True(throttle.IsLockedOut("alice", out _));
     }
+
+    [Fact]
+    public void Fullwidth_spellings_share_the_same_budget()
+    {
+        var throttle = new LoginThrottle(new MemoryCache(new MemoryCacheOptions()));
+
+        for (var i = 0; i < 10; i++) throttle.RecordFailure(i % 2 == 0 ? "admin" : "\uFF41\uFF44\uFF4D\uFF49\uFF4E");
+
+        Assert.True(throttle.IsLockedOut("Admin", out _));
+    }
+
+    [Fact]
+    public void A_parallel_burst_gets_no_more_than_the_limit()
+    {
+        var throttle = new LoginThrottle(new MemoryCache(new MemoryCacheOptions()));
+        var allowed = 0;
+
+        Parallel.For(0, 40, i =>
+        {
+            if (throttle.TryBeginAttempt("alice", out _)) Interlocked.Increment(ref allowed);
+        });
+
+        Assert.Equal(10, allowed);
+    }
 }

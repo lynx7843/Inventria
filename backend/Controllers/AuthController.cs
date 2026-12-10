@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Inventria.Models;
+using Microsoft.EntityFrameworkCore;
 using BCrypt.Net;
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
@@ -37,7 +38,7 @@ public class AuthController : ControllerBase
     [HttpPost("login")]
     public IActionResult Login([FromBody] LoginRequest request)
     {
-        if (_throttle.IsLockedOut(request.Username, out var retryAfter))
+        if (!_throttle.TryBeginAttempt(request.Username, out var retryAfter))
         {
             Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
 
@@ -52,8 +53,6 @@ public class AuthController : ControllerBase
 
         if (user == null || !passwordMatches)
         {
-            _throttle.RecordFailure(request.Username);
-
             return Unauthorized(new { message = "Invalid username or password." });
         }
 
@@ -120,18 +119,18 @@ public class AuthController : ControllerBase
 
         if (secret != null && TwoFactor.VerifyCode(secret, request.Code, out var step))
         {
-            // Same digits, same 30-second step: already spent. A code stays
-            // valid for a minute and a half across the drift window, and
-            // without this that is a minute and a half in which one shoulder
-            // surfer's reading of it still works.
-            if (user.TotpLastUsedStep == step)
+            // Only a step newer than the last one used, claimed atomically: stops replays, older codes
+            // from the drift window, and two parallel requests sharing one code.
+            var claimed = _context.Users
+                .Where(u => u.Id == user.Id && (u.TotpLastUsedStep == null || u.TotpLastUsedStep < step))
+                .ExecuteUpdate(setters => setters.SetProperty(u => u.TotpLastUsedStep, (long?)step));
+
+            if (claimed == 0)
             {
                 _throttle.RecordSecondFactorFailure(user.Id);
                 return Unauthorized(new { message = "That code has already been used. Wait for the next one." });
             }
 
-            user.TotpLastUsedStep = step;
-            _context.SaveChanges();
             _throttle.RecordSecondFactorSuccess(user.Id);
 
             return SignInAs(user);
