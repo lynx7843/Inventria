@@ -58,11 +58,22 @@ public sealed class LoginThrottle
     /// usernames that do not exist too. A lockout that only ever applied to real
     /// accounts would answer "does this username exist?" out loud.
     /// </summary>
-    public bool IsLockedOut(string username, out TimeSpan retryAfter)
+    public bool IsLockedOut(string username, out TimeSpan retryAfter) => IsLockedOutKey(Key(username), out retryAfter);
+
+    public void RecordFailure(string username) => RecordFailureKey(Key(username));
+
+    // Separate from the password count, which a correct password resets - sharing it let 2FA codes be guessed forever.
+    public bool IsSecondFactorLockedOut(int userId, out TimeSpan retryAfter) => IsLockedOutKey(SecondFactorKey(userId), out retryAfter);
+
+    public void RecordSecondFactorFailure(int userId) => RecordFailureKey(SecondFactorKey(userId));
+
+    public void RecordSecondFactorSuccess(int userId) => _cache.Remove(SecondFactorKey(userId));
+
+    private bool IsLockedOutKey(string key, out TimeSpan retryAfter)
     {
         retryAfter = TimeSpan.Zero;
 
-        if (!_cache.TryGetValue(Key(username), out Attempts? attempts) || attempts is null)
+        if (!_cache.TryGetValue(key, out Attempts? attempts) || attempts is null)
         {
             return false;
         }
@@ -77,9 +88,8 @@ public sealed class LoginThrottle
     }
 
     /// <summary>Records a rejected sign-in attempt against this username.</summary>
-    public void RecordFailure(string username)
+    private void RecordFailureKey(string key)
     {
-        var key = Key(username);
         Attempts attempts;
 
         // GetOrCreate is not atomic: two failures arriving together can both
@@ -111,6 +121,8 @@ public sealed class LoginThrottle
 
     /// <summary>Clears the count after the right password was given.</summary>
     public void RecordSuccess(string username) => _cache.Remove(Key(username));
+
+    private static string SecondFactorKey(int userId) => $"2fa-failures:{userId}";
 
     // SQL Server's default collation is case-insensitive, so "Admin" and "admin"
     // sign in to the same account and must therefore share one budget. Trimmed

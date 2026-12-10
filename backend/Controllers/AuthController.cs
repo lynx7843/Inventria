@@ -106,6 +106,16 @@ public class AuthController : ControllerBase
             return Unauthorized(new { message = "This sign-in expired. Enter your username and password again." });
         }
 
+        if (_throttle.IsSecondFactorLockedOut(user.Id, out var retryAfter))
+        {
+            Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
+
+            return StatusCode(StatusCodes.Status429TooManyRequests, new
+            {
+                message = $"Too many wrong codes. Try again in {Math.Ceiling(retryAfter.TotalMinutes)} minute(s)."
+            });
+        }
+
         var secret = _protector.Unprotect(user.TotpSecret, user.Id);
 
         if (secret != null && TwoFactor.VerifyCode(secret, request.Code, out var step))
@@ -116,12 +126,13 @@ public class AuthController : ControllerBase
             // surfer's reading of it still works.
             if (user.TotpLastUsedStep == step)
             {
-                _throttle.RecordFailure(user.Username);
+                _throttle.RecordSecondFactorFailure(user.Id);
                 return Unauthorized(new { message = "That code has already been used. Wait for the next one." });
             }
 
             user.TotpLastUsedStep = step;
             _context.SaveChanges();
+            _throttle.RecordSecondFactorSuccess(user.Id);
 
             return SignInAs(user);
         }
@@ -137,15 +148,14 @@ public class AuthController : ControllerBase
         {
             recovery.UsedAt = DateTime.UtcNow;
             _context.SaveChanges();
+            _throttle.RecordSecondFactorSuccess(user.Id);
 
             var remaining = _context.RecoveryCodes.Count(c => c.UserId == user.Id && c.UsedAt == null);
 
             return SignInAs(user, remaining);
         }
 
-        // The password was already right, so this is the guessing that matters
-        // now and it spends from the same budget.
-        _throttle.RecordFailure(user.Username);
+        _throttle.RecordSecondFactorFailure(user.Id);
 
         return Unauthorized(new { message = "That code is not valid. Try the next one, or use a recovery code." });
     }
