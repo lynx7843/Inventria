@@ -255,6 +255,11 @@ public class PickListsController : ControllerBase
             });
         }
 
+        // A retry inside Pick clears the change tracker, detaching the list
+        // loaded above - re-read it, or the line update below silently saves nothing.
+        list = DetailQuery().First(l => l.Id == id);
+        line = list.Lines.First(l => l.Id == lineId);
+
         line.QuantityPicked += quantity;
 
         if (list.Lines.All(l => l.QuantityPicked >= l.QuantityRequested))

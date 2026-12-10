@@ -330,6 +330,11 @@ public class PurchaseOrdersController : ControllerBase
             return Conflict(new { Message = "This stock is being updated by another request. Please try again." });
         }
 
+        // A retry inside Receive clears the change tracker, detaching the order
+        // loaded above - re-read it, or the line update below silently saves nothing.
+        order = _context.PurchaseOrders.Include(o => o.Lines).First(o => o.Id == id);
+        line = order.Lines.First(l => l.Id == lineId);
+
         line.QuantityReceived += request.Quantity;
         RecomputeStatus(order);
         _context.SaveChanges();

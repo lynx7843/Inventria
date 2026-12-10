@@ -314,4 +314,29 @@ public class PickListTests
         Assert.Equal(10, check.InventoryLotBalances.Single().Quantity);
         Assert.Equal(lot.Id, check.StockMovements.Single().LotId);
     }
+
+    [Fact]
+    public void A_pick_that_had_to_retry_still_records_the_line_as_picked()
+    {
+        using var db = new TestDatabase();
+        var item = db.AddItem();
+        var bin = db.AddBin(zone: "A");
+        db.AddBalance(item, bin, 20);
+        ControllerFor(db).OpenPickList(new OpenPickListRequest
+        {
+            Lines = [new PickListLineRequest { ItemId = item.Id, WarehouseBinId = bin.Id, Quantity = 8 }]
+        });
+        var line = ListWithLines(db).Lines.Single();
+
+        using var flaky = db.NewContext(new ConflictOnceInterceptor());
+        var controller = new PickListsController(flaky, new StockPickingService(flaky)) { ControllerContext = ApiResult.SignedInAs("alice") };
+
+        var result = controller.PickLine(line.PickListId, line.Id, new PickPickListLineRequest());
+
+        Assert.IsType<OkObjectResult>(result);
+        using var check = db.NewContext();
+        Assert.Equal(12, check.InventoryBalances.Single().Quantity);
+        Assert.Equal(8, check.PickListLines.Single().QuantityPicked);
+        Assert.Equal(PickListStatus.Completed, check.PickLists.Single().Status);
+    }
 }

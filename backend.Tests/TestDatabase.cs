@@ -46,10 +46,11 @@ public sealed class TestDatabase : IDisposable
     /// A second context over the same database, for asserting on what was
     /// actually written rather than on what the change tracker remembers.
     /// </summary>
-    public InventriaDbContext NewContext()
+    public InventriaDbContext NewContext(params Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor[] interceptors)
     {
         var options = new DbContextOptionsBuilder<InventriaDbContext>()
             .UseSqlite(_connection)
+            .AddInterceptors(interceptors)
             .Options;
 
         return new SqliteInventriaDbContext(options);
@@ -216,5 +217,23 @@ public sealed class TestDatabase : IDisposable
                 .Property(balance => balance.RowVersion)
                 .HasDefaultValueSql("randomblob(8)");
         }
+    }
+}
+
+/// <summary>
+/// Fails the first SaveChanges with the conflict a busy bin's RowVersion would
+/// raise, which SQLite cannot - so the services' retry paths can run in tests.
+/// </summary>
+public sealed class ConflictOnceInterceptor : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor
+{
+    private bool _fired;
+
+    public override Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> SavingChanges(
+        Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData,
+        Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result)
+    {
+        if (_fired) return result;
+        _fired = true;
+        throw new DbUpdateConcurrencyException("Simulated RowVersion conflict.");
     }
 }
