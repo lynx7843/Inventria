@@ -287,6 +287,12 @@ public class PurchaseOrdersController : ControllerBase
     [HttpPost("{id}/lines/{lineId}/receive")]
     public IActionResult ReceiveLine(int id, int lineId, [FromBody] ReceivePurchaseOrderLineRequest request)
     {
+        // Serialises concurrent requests on this order: the second waits on this row
+        // lock until the first commits, then the checks below see its result - so a
+        // double-tap cannot move stock twice. Rolled back on any early return.
+        using var tx = _context.Database.BeginTransaction();
+        _context.PurchaseOrders.Where(x => x.Id == id).ExecuteUpdate(s => s.SetProperty(x => x.Status, x => x.Status));
+
         var order = _context.PurchaseOrders
             .Include(o => o.Lines)
             .FirstOrDefault(o => o.Id == id);
@@ -330,10 +336,16 @@ public class PurchaseOrdersController : ControllerBase
             return Conflict(new { Message = "This stock is being updated by another request. Please try again." });
         }
 
+        // A retry inside Receive clears the change tracker, detaching the order
+        // loaded above - re-read it, or the line update below silently saves nothing.
+        order = _context.PurchaseOrders.Include(o => o.Lines).First(o => o.Id == id);
+        line = order.Lines.First(l => l.Id == lineId);
+
         line.QuantityReceived += request.Quantity;
         RecomputeStatus(order);
         _context.SaveChanges();
 
+        tx.Commit();
         return Ok(new
         {
             Message = $"Successfully received {request.Quantity} units of {item.Name} into {bin.Zone}-{bin.Aisle}-{bin.Shelf}.",
@@ -348,7 +360,7 @@ public class PurchaseOrderLineRequest
     [Range(1, int.MaxValue, ErrorMessage = "Choose an item for each line.")]
     public int ItemId { get; set; }
 
-    [Range(1, int.MaxValue, ErrorMessage = "Quantity ordered must be a whole number greater than zero.")]
+    [Range(1, StockMovement.MaxQuantity, ErrorMessage = "Quantity ordered must be a whole number between 1 and 1,000,000.")]
     public int QuantityOrdered { get; set; }
 
     [Range(typeof(decimal), "0", "79228162514264337593543950335", ErrorMessage = "Unit cost cannot be negative.")]
@@ -374,7 +386,7 @@ public class ReceivePurchaseOrderLineRequest
     [Range(1, int.MaxValue, ErrorMessage = "Choose the bin the stock is going into.")]
     public int WarehouseBinId { get; set; }
 
-    [Range(1, int.MaxValue, ErrorMessage = "Quantity must be a whole number greater than zero.")]
+    [Range(1, StockMovement.MaxQuantity, ErrorMessage = "Quantity must be a whole number between 1 and 1,000,000.")]
     public int Quantity { get; set; }
 
     // Required only when the item tracks lots - same as ReceiveStockRequest.

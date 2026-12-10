@@ -2,7 +2,7 @@
 
 ![CI](https://github.com/lynx7843/Inventria/actions/workflows/ci.yml/badge.svg)
 
-A warehouse management system: a SvelteKit frontend, an ASP.NET Core 9 API, and a Microsoft SQL Server database.
+A warehouse management system: a SvelteKit frontend, an ASP.NET Core 10 API, and a Microsoft SQL Server database.
 
 ## Features
 
@@ -17,7 +17,7 @@ A warehouse management system: a SvelteKit frontend, an ASP.NET Core 9 API, and 
 
 ## Tech stack
 
-SvelteKit and TypeScript, ASP.NET Core 9 and C#, Entity Framework Core, SQL Server 2022. Tests use xUnit, Vitest, and Playwright.
+SvelteKit and TypeScript, ASP.NET Core 10 and C#, Entity Framework Core, SQL Server 2022. Tests use xUnit, Vitest, and Playwright.
 
 ## Quick start (Docker Compose)
 
@@ -41,7 +41,7 @@ The compose file uses dev-only secrets. To change them, copy `.env.example` to `
 
 ## Running without Docker
 
-Requires Node.js 22+, the .NET 9 SDK, SQL Server, and `dotnet-ef` (`dotnet tool install --global dotnet-ef`).
+Requires Node.js 22+, the .NET 10 SDK, SQL Server, and `dotnet-ef` (`dotnet tool install --global dotnet-ef`).
 
 ```bash
 # Configure the API once (secrets stay on your machine, not in git)

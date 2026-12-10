@@ -764,6 +764,9 @@ namespace inventria.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int>("TokenVersion")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("TotpEnabledAt")
                         .HasColumnType("datetime2");
 

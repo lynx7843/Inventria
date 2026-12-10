@@ -415,6 +415,12 @@ public class CountSheetsController : ControllerBase
     [HttpPost("{id}/post")]
     public IActionResult PostCountSheet(int id)
     {
+        // Serialises concurrent requests on this count sheet: the second waits on this row
+        // lock until the first commits, then the checks below see its result - so a
+        // double-tap cannot move stock twice. Rolled back on any early return.
+        using var tx = _context.Database.BeginTransaction();
+        _context.CountSheets.Where(x => x.Id == id).ExecuteUpdate(s => s.SetProperty(x => x.Status, x => x.Status));
+
         var sheet = _context.CountSheets.Include(s => s.Lines).FirstOrDefault(s => s.Id == id);
         if (sheet == null) return NotFound(new { Message = "Count sheet not found." });
 
@@ -472,6 +478,7 @@ public class CountSheetsController : ControllerBase
         posted.PostedBy = CurrentUsername;
         _context.SaveChanges();
 
+        tx.Commit();
         return Ok(new { Message = "Count sheet posted.", CountSheet = SheetDetail(posted) });
     }
 }
@@ -500,7 +507,7 @@ public class AddCountSheetLineRequest
 
 public class RecordCountRequest
 {
-    [Range(0, int.MaxValue, ErrorMessage = "Counted quantity cannot be negative.")]
+    [Range(0, StockMovement.MaxQuantity, ErrorMessage = "Counted quantity must be between 0 and 1,000,000.")]
     public int CountedQuantity { get; set; }
 
     [StringLength(200, ErrorMessage = "Reason code cannot be longer than 200 characters.")]

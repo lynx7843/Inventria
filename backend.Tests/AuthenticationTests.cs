@@ -242,4 +242,55 @@ public class AuthenticationTests
         Assert.Contains(AuthCookie.Name, setCookie);
         Assert.Contains("expires=Thu, 01 Jan 1970", setCookie, StringComparison.OrdinalIgnoreCase);
     }
+
+    // --- SESSION REVOCATION ------------------------------------------------
+
+    private static System.Security.Claims.ClaimsPrincipal TokenFor(User user, int tokenVersion) =>
+        new(new System.Security.Claims.ClaimsIdentity(
+        [
+            new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new System.Security.Claims.Claim(AuthCookie.TokenVersionClaim, tokenVersion.ToString())
+        ], "Test"));
+
+    [Fact]
+    public void A_token_is_only_honoured_while_its_version_matches_the_account()
+    {
+        using var db = new TestDatabase();
+        var user = AddAccount(db);
+
+        Assert.True(AuthCookie.IsCurrent(db.Context, TokenFor(user, 0)));
+
+        user.TokenVersion++;
+        db.Context.SaveChanges();
+        Assert.False(AuthCookie.IsCurrent(db.Context, TokenFor(user, 0)));
+
+        db.Context.Users.Remove(user);
+        db.Context.SaveChanges();
+        Assert.False(AuthCookie.IsCurrent(db.Context, TokenFor(user, 1)));
+    }
+
+    [Fact]
+    public void A_token_from_before_versions_existed_is_not_honoured()
+    {
+        using var db = new TestDatabase();
+        var user = AddAccount(db);
+        var legacy = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+            [new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, user.Id.ToString())], "Test"));
+
+        Assert.False(AuthCookie.IsCurrent(db.Context, legacy));
+    }
+
+    [Fact]
+    public void Logging_out_ends_the_session_on_the_server_too()
+    {
+        using var db = new TestDatabase();
+        var user = AddAccount(db);
+        var controller = ControllerFor(db);
+        controller.ControllerContext.HttpContext.User = TokenFor(user, 0);
+
+        controller.Logout();
+
+        using var check = db.NewContext();
+        Assert.Equal(1, check.Users.Single().TokenVersion);
+    }
 }

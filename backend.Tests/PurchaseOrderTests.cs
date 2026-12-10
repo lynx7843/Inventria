@@ -458,4 +458,26 @@ public class PurchaseOrderTests
         var orders = ApiResult.Property(ApiResult.Body(result), "Orders");
         Assert.Equal(1, orders.GetArrayLength());
     }
+
+    [Fact]
+    public void A_receive_that_had_to_retry_still_records_the_line_as_received()
+    {
+        using var db = new TestDatabase();
+        var supplier = db.AddSupplier();
+        var item = db.AddItem();
+        var bin = db.AddBin();
+        var orderId = CreateAndPlace(ControllerFor(db), supplier.Id, item.Id, 10);
+        var lineId = FirstLineIdOf(db, orderId);
+
+        using var flaky = db.NewContext(new ConflictOnceInterceptor());
+        var controller = new PurchaseOrdersController(flaky, new StockReceivingService(flaky)) { ControllerContext = ApiResult.SignedInAs("alice") };
+
+        var result = controller.ReceiveLine(orderId, lineId, new ReceivePurchaseOrderLineRequest { WarehouseBinId = bin.Id, Quantity = 10 });
+
+        Assert.IsType<OkObjectResult>(result);
+        using var check = db.NewContext();
+        Assert.Equal(10, check.InventoryBalances.Single().Quantity);
+        Assert.Equal(10, check.PurchaseOrderLines.Single().QuantityReceived);
+        Assert.Equal(PurchaseOrderStatus.Received, check.PurchaseOrders.Single().Status);
+    }
 }

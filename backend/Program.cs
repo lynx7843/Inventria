@@ -122,6 +122,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 }
 
                 return Task.CompletedTask;
+            },
+
+            // shortcut: one indexed user lookup per authenticated request, uncached; add a short MemoryCache if it shows up in a profile.
+            OnTokenValidated = context =>
+            {
+                var db = context.HttpContext.RequestServices.GetRequiredService<InventriaDbContext>();
+                if (!AuthCookie.IsCurrent(db, context.Principal!))
+                {
+                    context.Fail("This session has been ended.");
+                }
+
+                return Task.CompletedTask;
             }
         };
     });
@@ -277,6 +289,22 @@ var app = builder.Build();
 // matters here specifically because POST /api/Auth/login's body is a
 // plaintext password and a log file is exactly the wrong place for it.
 app.UseSerilogRequestLogging();
+
+// CheckForOverflowUnderflow (inventria.csproj) turns a balance pushed past int
+// into an OverflowException; nothing was saved, so it is the caller's request
+// that is out of range, not a server fault.
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next();
+    }
+    catch (OverflowException) when (!context.Response.HasStarted)
+    {
+        context.Response.StatusCode = StatusCodes.Status400BadRequest;
+        await context.Response.WriteAsJsonAsync(new { Message = "That quantity would take a stock total past what can be stored." });
+    }
+});
 
 if (!totpProtector.IsConfigured)
 {

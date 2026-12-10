@@ -201,6 +201,12 @@ public class PickListsController : ControllerBase
     [HttpPost("{id}/lines/{lineId}/pick")]
     public IActionResult PickLine(int id, int lineId, [FromBody] PickPickListLineRequest request)
     {
+        // Serialises concurrent requests on this pick list: the second waits on this row
+        // lock until the first commits, then the checks below see its result - so a
+        // double-tap cannot move stock twice. Rolled back on any early return.
+        using var tx = _context.Database.BeginTransaction();
+        _context.PickLists.Where(x => x.Id == id).ExecuteUpdate(s => s.SetProperty(x => x.Status, x => x.Status));
+
         // DetailQuery rather than a plain Include(l => l.Lines): the response
         // below hands back ListDetail, whose per-line item name, SKU and bin
         // address are read off those navigation properties. Without them loaded
@@ -255,6 +261,11 @@ public class PickListsController : ControllerBase
             });
         }
 
+        // A retry inside Pick clears the change tracker, detaching the list
+        // loaded above - re-read it, or the line update below silently saves nothing.
+        list = DetailQuery().First(l => l.Id == id);
+        line = list.Lines.First(l => l.Id == lineId);
+
         line.QuantityPicked += quantity;
 
         if (list.Lines.All(l => l.QuantityPicked >= l.QuantityRequested))
@@ -265,6 +276,7 @@ public class PickListsController : ControllerBase
 
         _context.SaveChanges();
 
+        tx.Commit();
         return Ok(new
         {
             Message = $"Picked {quantity} units.",
@@ -282,7 +294,7 @@ public class PickListLineRequest
     [Range(1, int.MaxValue, ErrorMessage = "Choose the bin to pick from for each line.")]
     public int WarehouseBinId { get; set; }
 
-    [Range(1, int.MaxValue, ErrorMessage = "Quantity must be a whole number greater than zero.")]
+    [Range(1, StockMovement.MaxQuantity, ErrorMessage = "Quantity must be a whole number between 1 and 1,000,000.")]
     public int Quantity { get; set; }
 
     // Required only when the item tracks lots - same as PickStockRequest.
@@ -301,6 +313,6 @@ public class PickPickListLineRequest
     // Null picks whatever remains on the line - the common case, a picker
     // who found the full amount. Given only to record a short pick, the same
     // way a real shelf sometimes comes up short.
-    [Range(1, int.MaxValue, ErrorMessage = "Quantity must be a whole number greater than zero.")]
+    [Range(1, StockMovement.MaxQuantity, ErrorMessage = "Quantity must be a whole number between 1 and 1,000,000.")]
     public int? Quantity { get; set; }
 }

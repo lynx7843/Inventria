@@ -89,6 +89,12 @@ public class UsersController : ControllerBase
             return BadRequest(new { Message = "Username already exists." });
         }
 
+        // A demotion or a reset password must not leave the old sessions working.
+        if (user.Role != request.Role || !string.IsNullOrWhiteSpace(request.Password))
+        {
+            user.TokenVersion++;
+        }
+
         user.Username = username;
         user.Role = request.Role;
 

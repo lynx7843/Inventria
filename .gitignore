@@ -19,3 +19,11 @@ agent.md
 
 # brag launch video output (local only)
 brag-output*/
+
+# Local security/diagnostics reports (not for the repo)
+logs.md
+findings.md
+
+# SQL Server backups hold real user data (password hashes) - never commit them
+WarehouseDB
+*.bak
