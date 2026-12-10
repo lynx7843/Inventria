@@ -29,13 +29,14 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseSerilog((context, configuration) => configuration
     .MinimumLevel.Information()
     .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
+    // Every SQL command at Information was most of the log volume and lock contention under load.
+    .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Warning)
     .Enrich.FromLogContext()
     .WriteTo.Console()
     .WriteTo.File(
         Path.Combine(context.HostingEnvironment.ContentRootPath, "logs", "inventria-.log"),
         rollingInterval: RollingInterval.Day,
-        retainedFileCountLimit: 14,
-        shared: true));
+        retainedFileCountLimit: 14));
 
 // 1. Add CORS policy
 // Origins come from configuration so a deployment can point at its real
