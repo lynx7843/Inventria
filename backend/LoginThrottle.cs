@@ -122,6 +122,20 @@ public sealed class LoginThrottle
     /// <summary>Clears the count after the right password was given.</summary>
     public void RecordSuccess(string username) => _cache.Remove(Key(username));
 
+    // For password re-checks behind a session; shares the sign-in budget so a stolen cookie cannot brute-force the password.
+    public string? PasswordProblem(Inventria.Models.User user, string password)
+    {
+        if (IsLockedOut(user.Username, out var retryAfter))
+        {
+            return $"Too many wrong passwords. Try again in {Math.Ceiling(retryAfter.TotalMinutes)} minute(s).";
+        }
+
+        if (BCrypt.Net.BCrypt.Verify(password, user.Password)) return null;
+
+        RecordFailure(user.Username);
+        return "Current password is incorrect.";
+    }
+
     private static string SecondFactorKey(int userId) => $"2fa-failures:{userId}";
 
     // SQL Server's default collation is case-insensitive, so "Admin" and "admin"

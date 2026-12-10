@@ -49,7 +49,7 @@ public class TwoFactorTests
     }
 
     private static TwoFactorController ControllerFor(TestDatabase db, User user, TotpSecretProtector? protector = null) =>
-        new(db.Context, protector ?? TotpSecretProtector.FromConfiguration(Configuration()))
+        new(db.Context, protector ?? TotpSecretProtector.FromConfiguration(Configuration()), new LoginThrottle(new MemoryCache(new MemoryCacheOptions())))
         {
             ControllerContext = ApiResult.SignedInAs(user.Username, id: user.Id)
         };
