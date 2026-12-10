@@ -69,9 +69,9 @@ public class UserProfileController : ControllerBase
         }
 
         user.Username = username;
-        user.Email = request.Email?.Trim() ?? string.Empty;
-        user.NotifyLowStock = request.NotifyLowStock;
-        user.NotifyDailySummary = request.NotifyDailySummary;
+        if (request.Email != null) user.Email = request.Email.Trim();
+        if (request.NotifyLowStock is { } lowStock) user.NotifyLowStock = lowStock;
+        if (request.NotifyDailySummary is { } dailySummary) user.NotifyDailySummary = dailySummary;
 
         try
         {
@@ -82,10 +82,9 @@ public class UserProfileController : ControllerBase
             return BadRequest(new { Message = "Username already exists." });
         }
 
-        // The JWT's Name claim still carries the old username until the next
-        // login - same staleness UsersController.UpdateUser already accepts for
-        // an admin renaming someone else. Returning the fresh values lets the
-        // caller update what it has cached (localStorage) without waiting on that.
+        // Re-issued so the token's name claim, which the audit log records, follows a rename.
+        AuthCookie.SignIn(Response, _configuration, user);
+
         return Ok(new
         {
             Message = "Profile updated successfully.",
@@ -200,12 +199,9 @@ public class UpdateMeRequest
     [StringLength(255, ErrorMessage = "Email cannot be longer than 255 characters.")]
     public string? Email { get; set; }
 
-    // The Settings page's two notification toggles. This endpoint replaces the
-    // whole profile the way it already does for Username and Email, so these
-    // are read the same way - whatever the caller currently has switched on -
-    // rather than treated as an optional partial update.
-    public bool NotifyLowStock { get; set; }
-    public bool NotifyDailySummary { get; set; }
+    // Omitted fields (null) are left as they are.
+    public bool? NotifyLowStock { get; set; }
+    public bool? NotifyDailySummary { get; set; }
 }
 
 public class ChangePasswordRequest

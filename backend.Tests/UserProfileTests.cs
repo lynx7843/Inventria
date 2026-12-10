@@ -317,4 +317,23 @@ public class UserProfileTests
         Assert.Equal(valid, System.ComponentModel.DataAnnotations.Validator.TryValidateObject(
             request, new System.ComponentModel.DataAnnotations.ValidationContext(request), results, validateAllProperties: true));
     }
+
+    [Fact]
+    public void A_patch_leaves_out_fields_untouched()
+    {
+        using var db = new TestDatabase();
+        var alice = AddAccount(db, "alice");
+        alice.Email = "alice@example.com";
+        alice.NotifyDailySummary = true;
+        db.Context.SaveChanges();
+
+        var result = ControllerFor(db, alice).UpdateMe(new UpdateMeRequest { Username = "alice2" });
+
+        Assert.IsType<OkObjectResult>(result);
+        using var check = db.NewContext();
+        var stored = check.Users.Single();
+        Assert.Equal("alice2", stored.Username);
+        Assert.Equal("alice@example.com", stored.Email);
+        Assert.True(stored.NotifyDailySummary);
+    }
 }
