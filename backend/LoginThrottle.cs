@@ -141,5 +141,7 @@ public sealed class LoginThrottle
     // SQL Server's default collation is case-insensitive, so "Admin" and "admin"
     // sign in to the same account and must therefore share one budget. Trimmed
     // for the same reason: usernames are stored trimmed.
-    private static string Key(string username) => $"login-failures:{username.Trim().ToLowerInvariant()}";
+    // NFKC: SQL Server treats fullwidth "ａｄｍｉｎ" as "admin", so the budget must too.
+    private static string Key(string username) =>
+        $"login-failures:{username.Normalize(System.Text.NormalizationForm.FormKC).Trim().ToLowerInvariant()}";
 }
