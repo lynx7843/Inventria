@@ -398,6 +398,33 @@ public class TwoFactorTests
     }
 
     [Fact]
+    public void An_older_code_is_refused_once_a_newer_one_was_used()
+    {
+        using var db = new TestDatabase();
+        var user = AddAccount(db);
+        var (secret, _) = Enrol(db, user);
+        var pending = new PendingTwoFactorLogins(new MemoryCache(new MemoryCacheOptions()));
+        var totp = new Totp(secret);
+
+        var first = AuthFor(db, pending);
+        Assert.IsType<OkObjectResult>(first.LoginTwoFactor(new TwoFactorLoginRequest
+        {
+            Ticket = LoginAndExpectPrompt(first, user.Username),
+            Code = totp.ComputeTotp()
+        }));
+
+        var second = AuthFor(db, pending);
+        var older = second.LoginTwoFactor(new TwoFactorLoginRequest
+        {
+            Ticket = LoginAndExpectPrompt(second, user.Username),
+            Code = totp.ComputeTotp(DateTime.UtcNow.AddSeconds(-30))
+        });
+
+        Assert.IsType<UnauthorizedObjectResult>(older);
+        AssertNotSignedIn(second);
+    }
+
+    [Fact]
     public void The_same_code_cannot_be_used_twice()
     {
         using var db = new TestDatabase();
