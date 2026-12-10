@@ -39,5 +39,7 @@ RUN apt-get update \
 COPY --from=build /app/publish .
 COPY backend/docker-entrypoint.sh .
 RUN chmod +x docker-entrypoint.sh efbundle
+RUN mkdir -p logs wwwroot/uploads/avatars && chown -R $APP_UID logs wwwroot
+USER $APP_UID
 
 ENTRYPOINT ["./docker-entrypoint.sh"]
