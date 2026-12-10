@@ -269,4 +269,33 @@ public class UserManagementTests
         Assert.Equal(valid, System.ComponentModel.DataAnnotations.Validator.TryValidateObject(
             request, new System.ComponentModel.DataAnnotations.ValidationContext(request), results, validateAllProperties: true));
     }
+
+    [Fact]
+    public void The_last_admin_cannot_be_demoted_or_deleted()
+    {
+        using var db = new TestDatabase();
+        var admin = AddAccount(db, "boss");
+        admin.Role = UserRoles.Admin;
+        db.Context.SaveChanges();
+
+        var demote = ControllerFor(db).UpdateUser(admin.Id, new UserRequest { Username = "boss", Role = UserRoles.Employee });
+        var delete = ControllerFor(db).DeleteUser(admin.Id);
+
+        Assert.IsType<BadRequestObjectResult>(demote);
+        Assert.IsType<BadRequestObjectResult>(delete);
+        using var check = db.NewContext();
+        Assert.Equal(UserRoles.Admin, check.Users.Single().Role);
+    }
+
+    [Fact]
+    public void An_admin_can_be_demoted_while_another_remains()
+    {
+        using var db = new TestDatabase();
+        var first = AddAccount(db, "boss");
+        var second = AddAccount(db, "boss2");
+        first.Role = second.Role = UserRoles.Admin;
+        db.Context.SaveChanges();
+
+        Assert.IsType<OkObjectResult>(ControllerFor(db).DeleteUser(first.Id));
+    }
 }

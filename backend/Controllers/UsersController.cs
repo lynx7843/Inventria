@@ -89,6 +89,11 @@ public class UsersController : ControllerBase
             return BadRequest(new { Message = "Username already exists." });
         }
 
+        if (user.Role == UserRoles.Admin && request.Role != UserRoles.Admin && IsLastAdmin(user))
+        {
+            return BadRequest(new { Message = "This is the last Admin. Promote someone else first." });
+        }
+
         // A demotion or a reset password must not leave the old sessions working.
         if (user.Role != request.Role || !string.IsNullOrWhiteSpace(request.Password))
         {
@@ -117,11 +122,18 @@ public class UsersController : ControllerBase
         return Ok(new { Message = "User updated successfully." });
     }
 
+    private bool IsLastAdmin(User user) => !_context.Users.Any(u => u.Role == UserRoles.Admin && u.Id != user.Id);
+
     [HttpDelete("{id}")]
     public IActionResult DeleteUser(int id)
     {
         var user = _context.Users.Find(id);
         if (user == null) return NotFound(new { Message = "User not found." });
+
+        if (user.Role == UserRoles.Admin && IsLastAdmin(user))
+        {
+            return BadRequest(new { Message = "This is the last Admin. Promote someone else first." });
+        }
 
         _context.Users.Remove(user);
         _context.SaveChanges();
