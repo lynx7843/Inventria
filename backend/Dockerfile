@@ -1,7 +1,7 @@
 # Build the published app and a self-contained EF Core migration bundle in one
 # SDK stage, then ship only the ASP.NET Core runtime - the SDK and dotnet-ef
 # never need to exist in the image that actually runs in production.
-FROM mcr.microsoft.com/dotnet/sdk:9.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY backend/inventria.csproj backend/
@@ -19,7 +19,7 @@ RUN dotnet publish backend/inventria.csproj -c Release -o /app/publish --no-rest
 # build stage; docker-compose sets the real Jwt__Key on the final image's
 # container at runtime, overriding it.
 ENV Jwt__Key=docker-image-build-time-placeholder-never-used-at-runtime-32b
-RUN dotnet tool install --global dotnet-ef --version 9.* \
+RUN dotnet tool install --global dotnet-ef --version 10.* \
     && ~/.dotnet/tools/dotnet-ef migrations bundle \
         --project backend/inventria.csproj \
         --configuration Release \
@@ -27,7 +27,7 @@ RUN dotnet tool install --global dotnet-ef --version 9.* \
         --target-runtime linux-x64 \
         --output /app/publish/efbundle
 
-FROM mcr.microsoft.com/dotnet/aspnet:9.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 
 # curl backs docker-compose.yml's healthcheck against GET /health - this
